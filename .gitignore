@@ -1,0 +1,14 @@
+# 本地调试产物（截图、临时文件）
+.shots/
+*.log
+*.tmp
+
+# 系统 / 编辑器杂物
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# 打包产物（发布时单独下载，不进仓库）
+dist/

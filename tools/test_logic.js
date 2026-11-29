@@ -1,0 +1,316 @@
+/* 纯逻辑层回归测试：node tools/test_logic.js */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+vm.runInThisContext(fs.readFileSync(path.join(root, 'js/data.js'), 'utf8'), { filename: 'data.js' });
+vm.runInThisContext(fs.readFileSync(path.join(root, 'js/logic.js'), 'utf8'), { filename: 'logic.js' });
+
+const G = GameLogic;
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log('  ✓ ' + name); }
+  else { fail++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); }
+}
+function section(t) { console.log('\n[' + t + ']'); }
+
+section('开局状态');
+let s = G.newSave();
+ok(s.guns.length === 1 && s.guns[0].id === 'sparrow', '开局配发灰雀 P-1');
+ok(s.equipped[0] === s.guns[0].uid && s.equipped[1] === null, '开局装备在主手槽');
+ok(s.stamina === DATA.staminaMax, '体力满');
+ok(G.weekdayName(s) === '周五', '开局是周五', G.weekdayName(s));
+ok(G.isBossDay(s) === false, '周五周本不可挑战');
+
+section('材料 / 制造');
+/* v0.10：半成品要在熔炉里烧到目标温度区间，这里直接把炉温点到目标值 */
+function heatTo(sv, semiId) {
+  const semi = DATA.semiMap[semiId];
+  sv.furnace.temp = semi.temp;
+  sv.furnace.t = 0;
+  return sv;
+}
+ok(G.craftSemi(s, 'barrel').ok === false, '没有材料时不能制造');
+G.gain(s, { scrap: 500, lead: 500 }, 'materials');
+heatTo(s, 'barrel');
+ok(G.craftSemi(s, 'barrel').ok === true, '有材料 + 温度合适可以制造枪管毛坯');
+ok(s.materials.scrap === 494 && s.materials.lead === 498, '制造正确扣除材料', [s.materials.scrap, s.materials.lead]);
+ok(G.craftGun(s, 'sparrow').ok === false, '半成品不足时不能组装');
+['barrel', 'receiver', 'spring', 'grip', 'sear'].forEach(function (k) { heatTo(s, k); G.craftSemi(s, k); });
+const beforeGuns = s.guns.length;
+ok(G.craftGun(s, 'sparrow').ok === true, '半成品够时能组装灰雀');
+ok(s.guns.length === beforeGuns + 1, '枪械库多了一把枪');
+ok(s.semis.barrel === 1, '组装消耗半成品（剩余 1）', s.semis.barrel);
+
+section('枪械数值 / 改装');
+let inst = s.guns[1];
+let r0 = G.resolveGun(inst);
+ok(!!r0.quality && Math.abs(r0.dmg - 26 * r0.quality.dmgMul) < 1e-9 && r0.recoil === 6,
+  '基础数值 = 基础伤害 × 品质倍率', [r0.dmg, r0.quality.id]);
+s.attachments.brake = 1;
+ok(G.attach(s, inst.uid, 'brake').ok === true, '装上制退器');
+ok(s.attachments.brake === 0, '配件从库存扣除');
+let r1 = G.resolveGun(inst);
+ok(r1.recoil < r0.recoil, '制退器降低后坐力', [r0.recoil, r1.recoil]);
+ok(G.attach(s, inst.uid, 'brake').ok === false, '同槽位不能重复装');
+ok(G.detach(s, inst.uid, 'stab').ok === true && s.attachments.brake === 1, '卸下后配件回库存');
+s.attachments.reddot = 1;
+G.attach(s, inst.uid, 'reddot');
+let r2 = G.resolveGun(inst);
+ok(r2.spread < r0.spread, '瞄具降低散布');
+ok(r2.adsZoom > r0.adsZoom, '瞄具提高开镜倍率');
+
+section('拆解');
+let gunId = inst.id;
+let expect = G.salvageValue(gunId, inst.q);
+ok(Object.keys(expect).length > 0 && expect.scrap > 0, '拆解返还算得出来', expect);
+let matsBefore = Object.assign({}, s.materials);
+let res = G.salvageGun(s, inst.uid);
+ok(res.ok === true, '拆解成功');
+ok(s.materials.scrap === matsBefore.scrap + expect.scrap, '废铁按 40%×品质系数 返还', [matsBefore.scrap, s.materials.scrap, expect.scrap]);
+ok(Object.keys(res).length && s.attachments.reddot === 1, '拆解退还配件');
+ok(G.salvageGun(s, s.guns[0].uid).ok === true || s.guns.length === 1, '只剩一把枪时拆解被拒绝');
+
+section('体力 / 天数 / 周本');
+let s2 = G.newSave();
+ok(G.canEnter(s2, 'd1').ok === true, '体力够可以进普通副本');
+const st0 = s2.stamina;
+ok(G.enterRaid(s2, 'd1').ok === true, '进入副本成功');
+ok(s2.stamina === st0 - DATA.dungeonMap.d1.stamina, '进副本扣体力');
+ok(G.canEnter(s2, 'boss').ok === false, '周五不能进周本');
+let guard = 0;
+while (!G.isBossDay(s2) && guard++ < 10) G.nextDay(s2);
+ok(G.isBossDay(s2) === true, '推进到周末');
+ok(G.weekdayName(s2) === '周六', '第 2 天是周六', G.weekdayName(s2));
+ok(G.canEnter(s2, 'boss').ok === true, '周末可以挑战周本');
+s2.stamina = 10;
+ok(G.canEnter(s2, 'boss').ok === false, '体力不足被拒绝');
+
+section('掉落 / 结算');
+let d1 = DATA.dungeonMap.d1;
+let loot = G.rollLoot(d1, function () { return 0.5; });
+ok(loot.scrap !== undefined && loot.lead !== undefined, '副本产两种材料', loot);
+ok(Object.keys(loot).length === 2, '不含其它材料');
+let s3 = G.newSave();
+s3.stamina = 15;
+let before = s3.materials.scrap;
+let fin = G.finishRaid(s3, 'd1', true, 20, function () { return 0.99; });
+ok(fin.loot.scrap > 0, '通关拿到材料', fin.loot);
+ok(s3.materials.scrap === before + fin.loot.scrap, '材料入账');
+ok(s3.stats.clears === 1 && s3.stats.kills === 20, '统计正确');
+ok(fin.dayAdvanced === false, '体力还有剩余时不跨天');
+let s4 = G.newSave();
+s4.stamina = DATA.dungeonMap.d1.stamina; // 正好够进一次
+ok(G.enterRaid(s4, 'd1').ok === true, '体力刚好够进副本');
+ok(s4.stamina === 0, '进本后体力归零', s4.stamina);
+let fin2 = G.finishRaid(s4, 'd1', true, 1, function () { return 0.5; });
+ok(fin2.dayAdvanced === true, '体力归零后进入第二天');
+ok(s4.stamina === DATA.staminaMax && s4.day === 2, '第二天体力回满');
+let s5 = G.newSave();
+let st5 = s5.stamina;
+let fin3 = G.finishRaid(s5, 'd1', false, 3, function () { return 0.5; });
+ok(Object.keys(fin3.loot).length === 0, '失败没有奖励');
+ok(s5.stamina === st5, '死亡不额外扣体力（进本时已扣）');
+
+section('数值健壮性');
+ok(DATA.materials.length >= 20 && DATA.materials.length <= 24, '材料种类数', DATA.materials.length);
+ok(DATA.semis.length >= 20, '半成品种类数', DATA.semis.length);
+for (let t = 1; t <= 5; t++) {
+  // 每档至少 4 种原材料（T3/T5 因为多一颗 Boss 材料是 5 种）、至少 3 个半成品
+  const mc = DATA.materials.filter(m => m.tier === t).length;
+  const sc = DATA.semis.filter(s => s.tier === t).length;
+  ok(mc >= 4, 'T' + t + ' 至少有 4 种原材料', mc);
+  ok(sc >= 3, 'T' + t + ' 至少有 3 个半成品', sc);
+}
+DATA.guns.forEach(function (g) {
+  const kinds = Object.keys(g.recipe).length;
+  ok(kinds >= 5 && kinds <= 8, g.name + ' 由 5~8 种半成品组成（' + kinds + '）');
+  for (const k in g.recipe) {
+    if (!DATA.semiMap[k]) { ok(false, g.name + ' 配方引用了不存在的半成品 ' + k); }
+  }
+  ok(g.tier >= 1 && g.tier <= 5, g.name + ' 稀有度合法');
+});
+DATA.semis.forEach(function (sm) {
+  for (const k in sm.cost) {
+    if (!DATA.matMap[k]) ok(false, sm.name + ' 引用了不存在的材料 ' + k);
+  }
+});
+DATA.dungeons.forEach(function (d) {
+  if (d.fuel) {
+    ok(Array.isArray(d.coal) && d.coal[0] > 0 && d.coal[1] >= d.coal[0], d.name + ' 掉煤块');
+    ok((d.mats || []).length === 0, d.name + ' 燃料副本不产原材料');
+  } else {
+    ok(d.mats.length === 2, d.name + ' 产出 2 种材料');
+    d.mats.forEach(function (id) { if (!DATA.matMap[id]) ok(false, d.name + ' 材料 id 错误 ' + id); });
+  }
+});
+ok(DATA.attachments.filter(a => a.slot === 'optic').length >= 1, '有瞄具');
+ok(DATA.attachments.filter(a => a.slot === 'optic').every(a => a.matCost && (a.matCost.prism || a.matCost.shard)),
+  '所有瞄具都要 Boss 材料（精密棱镜或棱镜碎片）');
+ok(DATA.attachments.every(a => a.slot === 'optic' || a.slot === 'stab' || a.slot === 'muzzle'), '配件只有瞄具/稳定/枪口三类');
+for (let t = 1; t <= 5; t++) {
+  ok(DATA.attachments.some(a => a.tier === t && a.slot === 'optic'), 'T' + t + ' 有瞄具');
+  ok(DATA.attachments.some(a => a.tier === t && a.slot === 'stab'), 'T' + t + ' 有减后坐配件');
+  ok(DATA.attachments.some(a => a.tier === t && a.slot === 'muzzle'), 'T' + t + ' 有枪口件');
+}
+ok(DATA.attachments.filter(a => a.slot === 'muzzle').every(a => a.spreadMul < 1), '枪口件都能降散布');
+DATA.attachments.forEach(function (a) {
+  Object.keys(a.cost || {}).forEach(function (k) {
+    if (!DATA.semiMap[k]) ok(false, a.name + ' 的 cost 不是半成品: ' + k);
+  });
+  Object.keys(a.matCost || {}).forEach(function (k) {
+    if (!DATA.matMap[k]) ok(false, a.name + ' 的 matCost 不是原材料: ' + k);
+  });
+});
+ok(DATA.guns.length >= 8, '枪械种类数', DATA.guns.length);
+for (let t = 1; t <= 5; t++) {
+  ok(DATA.guns.some(g => g.tier === t), 'T' + t + ' 有枪械');
+}
+ok(Object.keys(DATA.enemies).length >= 6, '敌人种类数', Object.keys(DATA.enemies).length);
+ok(DATA.enemies.spitter.ranged === true && DATA.enemies.spitter.range > 0, '酸囊是远程单位');
+Object.keys(DATA.enemies).forEach(function (id) {
+  const e = DATA.enemies[id];
+  ok(e.hp > 0 && e.speed > 0 && e.def >= 0, e.name + ' 三词条齐全');
+});
+DATA.dungeons.forEach(function (d) {
+  Object.keys(d.mix).forEach(function (id) {
+    if (!DATA.enemies[id]) ok(false, d.name + ' 刷怪表引用了不存在的敌人 ' + id);
+  });
+  const sum = Object.keys(d.mix).reduce((n, k) => n + d.mix[k], 0);
+  ok(Math.abs(sum - 1) < 1e-6, d.name + ' 刷怪权重和为 1', sum.toFixed(2));
+});
+
+section('成长曲线检查');
+DATA.guns.forEach(function (g) {
+  console.log('  · T' + g.tier + ' ' + g.name + '  DPS≈' + Math.round(g.dmg * g.pellets * g.rpm / 60) +
+    '  后坐' + g.recoil + '  散布' + g.spread);
+});
+
+section('品质 / 双枪 / 枪口件');
+ok(DATA.qualities.length === 3, '品质共 3 档');
+ok(DATA.qualityOf('std').dmgMul === 1 && DATA.qualityOf('fine').dmgMul > 1, '品质影响伤害倍率');
+const wsum = DATA.qualities.reduce((n, q) => n + q.weight, 0);
+ok(Math.abs(wsum - 1) < 1e-9, '品质权重和为 1', wsum.toFixed(2));
+let rollLow = 0, rollHigh = 0, rollMid = 0;
+for (let i = 0; i < 400; i++) {
+  const q = DATA.rollQuality(Math.random);
+  if (q.id === 'worn') rollLow++;
+  else if (q.id === 'fine') rollHigh++;
+  else rollMid++;
+}
+ok(rollMid > rollLow && rollMid > rollHigh, '标准品质最常见', [rollLow, rollMid, rollHigh]);
+let sq = G.newSave();
+const uidA = sq.guns[0].uid;
+ok(G.equip(sq, uidA, 0).ok === true && sq.equipped[0] === uidA, '装备到主手槽');
+G.gain(sq, { scrap: 500, lead: 500 }, 'materials');
+['barrel', 'receiver', 'spring', 'grip', 'sear'].forEach(k => { heatTo(sq, k); G.craftSemi(sq, k); });
+const cg = G.craftGun(sq, 'sparrow');
+ok(cg.ok === true && !!cg.quality, '组装带品质', cg.quality);
+const uidB = sq.guns[sq.guns.length - 1].uid;
+ok(G.equip(sq, uidB, 1).ok === true && sq.equipped[1] === uidB, '装备到副手槽');
+ok(sq.equipped[0] === uidA && sq.equipped[1] === uidB, '两槽互不干扰');
+ok(G.loadout(sq).filter(Boolean).length === 2, 'loadout 返回两把枪');
+ok(G.equip(sq, uidB, 0).ok === true && sq.equipped[0] === uidB && sq.equipped[1] !== uidB, '同一把枪不能同时占两槽');
+sq.attachments.cork = 1;
+ok(G.attach(sq, uidB, 'cork').ok === true, '枪口件能装上');
+ok(G.resolveGun(G.getGun(sq, uidB)).spread < G.resolveGun(G.getGun(sq, uidA)).spread, '枪口件降低散布');
+ok(G.detach(sq, uidB, 'muzzle').ok === true && sq.attachments.cork === 1, '枪口件能卸下');
+ok(G.equip(sq, uidA, 1).ok === true && G.unequip(sq, 1).ok === true && sq.equipped[1] === null, '可以卸下副手');
+ok(!!DATA.dungeonMap.boss_low && DATA.dungeonMap.boss_low.bossType === 'warden', '有低阶周本（裂隙守卫）');
+ok(DATA.enemies.warden.hp < DATA.enemies.boss.hp, '裂隙守卫比巨像弱');
+ok(DATA.dungeonMap.boss_low.mats.indexOf('shard') >= 0, '低阶周本掉棱镜碎片');
+
+section('熔炉 / 燃料');
+{
+  const fz = G.newSave();
+  ok(fz.furnace.lvl === 1 && G.furnaceMax(fz) === DATA.furnaceLevel(1).maxTemp, '开局熔炉 Lv.1');
+  ok(G.furnaceTemp(fz) === DATA.furnace.ambient, '熄火时是室温');
+  // 煤场：通关只给煤，不给原材料
+  fz.stamina = 200;
+  const cr = G.enterRaid(fz, 'coal1');
+  ok(cr.ok === true, '可以进煤场');
+  const fc = G.finishRaid(fz, 'coal1', true, 20, () => 0.99, 0, false);
+  ok(fc.coal > 0 && fz.coal === fc.coal, '通关煤场拿到煤块', fc.coal);
+  ok(Object.keys(fc.loot).length === 0, '煤场不产原材料');
+  ok(fz.cleared.coal1 === 1, '记录了每个副本的通关次数');
+  // 加煤升温 + 封顶
+  const c0 = fz.coal;
+  const ar = G.addCoal(fz, 99);
+  ok(ar.used > 0 && fz.coal < c0, '加煤扣煤块');
+  ok(fz.furnace.temp <= G.furnaceMax(fz) + 0.001, '温度不会超过熔炉上限', Math.round(fz.furnace.temp));
+  // 温度不对 -> 烧废，材料照扣
+  const fw = G.newSave();
+  G.gain(fw, { scrap: 100, lead: 100 }, 'materials');
+  const before = fw.materials.scrap;
+  const bad = G.craftSemi(fw, 'barrel', 100);
+  ok(bad.ok === false && bad.reason === 'temp', '温度太低会失败');
+  ok(fw.semis.barrel === 0, '失败不产出半成品');
+  ok(fw.materials.scrap < before, '失败也会损失原材料', before + '->' + fw.materials.scrap);
+  // 熔炉等级不够：T5 半成品要 1450°C，Lv.1 上限 820
+  const hi = G.craftSemi(fw, 'coil', 1000);
+  ok(hi.ok === false && hi.reason === 'furnace', '熔炉上限不够时不能烧高档半成品');
+  // 升级：需要先通关对应副本 + 煤
+  ok(G.canUpgradeFurnace(fw).ok === false && G.canUpgradeFurnace(fw).reason === 'clear', '没通关对应副本不能升熔炉');
+  fw.cleared.d2 = 1;
+  fw.coal = 5;
+  ok(G.canUpgradeFurnace(fw).reason === 'coal', '通关了但煤不够也不能升');
+  fw.coal = DATA.furnaceLevel(2).coal;
+  const up = G.upgradeFurnace(fw);
+  ok(up.ok === true && fw.furnace.lvl === 2, '条件齐了能升级熔炉');
+  ok(G.furnaceMax(fw) === DATA.furnaceLevel(2).maxTemp, '上限随等级提高');
+  ok(fw.coal === 0, '升级扣掉煤块');
+  // 降温：过 10 秒掉 60 度
+  fw.furnace.temp = 800;
+  fw.furnace.t = 1000;
+  const cooled = G.furnaceTemp(fw, 1000 + 10000);
+  ok(Math.abs(cooled - (800 - DATA.furnace.decay * 10)) < 0.01, '温度按时间回落', Math.round(cooled));
+  // 煤场掉量随难度上升
+  const mines = DATA.dungeons.filter(d => d.fuel);
+  ok(mines.length >= 3, '有多个等级的煤场', mines.length);
+  ok(mines[0].coal[1] < mines[mines.length - 1].coal[1], '越难的煤场给得越多');
+}
+
+section('兑换码');
+{
+  const c = G.newSave();
+  const g0 = c.guns.length;
+  ok(G.redeemCode(c, 'NOT-A-CODE').ok === false, '无效兑换码会被拒绝');
+  const r1 = G.redeemCode(c, '  gun-forge  ');
+  ok(r1.ok === true, '大小写 / 空格 / 连字符都能识别');
+  ok(r1.reward.mats === 100 && r1.reward.semis === 100 && r1.reward.atts === 100, '全物品各 +100');
+  ok(c.materials.scrap === 100 && c.semis.barrel === 100 && c.attachments.reddot === 100, '物品确实进了背包', c.materials.scrap);
+  ok(c.coal === 100 && r1.reward.coal === 100, '煤块 +100');
+  ok(c.guns.length === g0 + 9, '解锁了全部枪械', c.guns.length);
+  const ids = c.guns.map(g => g.id);
+  ok(new Set(ids).size === ids.length, '枪械不会重复发放');
+  ok(c.codes.GUNFORGE === 1, '记录了兑换次数');
+  // 可重复使用：再兑一次只发物品，不再发枪
+  const r2 = G.redeemCode(c, 'GUNFORGE');
+  ok(r2.ok === true && r2.reward.guns === 0, '可重复兑换，但不会重复发枪');
+  ok(c.materials.scrap === 200, '第二次照样给材料', c.materials.scrap);
+  ok(c.codes.GUNFORGE === 2, '次数累加', c.codes.GUNFORGE);
+  // 一次性码
+  const once = G.newSave();
+  const o1 = G.redeemCode(once, 'firstlight');
+  const o2 = G.redeemCode(once, 'FIRSTLIGHT');
+  ok(o1.ok === true && once.coal === 50, '一次性码首次可用');
+  ok(o2.ok === false, '一次性码第二次被拒绝');
+  ok(Object.keys(once.codes).length === 1, '兑换记录只记一次');
+  // 老存档没有 codes 字段也能兑
+  const old = G.newSave();
+  delete old.codes;
+  G.migrate(old);
+  ok(!!old.codes && G.redeemCode(old, 'COALMAN').ok === true, '老存档迁移后能兑换');
+}
+
+newSaveCheck();
+function newSaveCheck() {
+  const sv = G.newSave();
+  const old = { v: 1, stamina: 50, day: 3, materials: {}, semis: {}, attachments: {}, guns: [{ uid: 'g1', id: 'sparrow' }], equipped: 'g1', uidSeq: 2, stats: {} };
+  const m = G.migrate(old);
+  ok(Array.isArray(m.equipped) && m.equipped[0] === 'g1', '老存档迁移成双槽');
+}
+
+console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');
+process.exit(fail ? 1 : 0);

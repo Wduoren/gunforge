@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>枪匠 GUNFORGE · PVE 收集射击</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">GF</div>
+        <div class="brand-text">
+          <div class="brand-title">枪匠 <span>GUNFORGE</span></div>
+          <div class="brand-sub">PVE 收集射击 · 原型 v0.11</div>
+        </div>
+      </div>
+
+      <div class="topday">
+        <div class="topday-day" id="topDay">第 1 天</div>
+        <div class="topday-week" id="topWeek">周五</div>
+      </div>
+
+      <div class="topstamina">
+        <div class="stamina-label"><span>体力</span><b id="staminaNum">100</b></div>
+        <div class="stamina-bar"><i id="staminaFill"></i></div>
+      </div>
+
+      <nav class="nav" id="nav"></nav>
+
+      <div class="topactions">
+        <button class="btn ghost sm" id="btnInv">库存</button>
+        <button class="btn ghost sm" id="btnCode">兑换</button>
+        <button class="btn ghost sm" id="btnEndDay">结束今天</button>
+        <button class="btn ghost sm icon" id="btnSettings" title="设置（灵敏度）">⚙</button>
+        <button class="btn ghost sm icon" id="btnHelp" title="玩法说明">?</button>
+        <button class="btn ghost sm icon" id="btnReset" title="重置存档">↺</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar" id="sidebar"></aside>
+      <section class="content" id="content"></section>
+    </main>
+  </div>
+
+  <!-- ============ 副本（FPS） ============ -->
+  <div id="raid" class="raid hidden">
+    <canvas id="raidCanvas"></canvas>
+
+    <div class="hud">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="hud-hp">
+            <div class="hud-hp-bar"><i id="hpFill"></i></div>
+            <div class="hud-hp-num" id="hpNum">120</div>
+          </div>
+          <div class="hud-wave" id="hudWave">准备中</div>
+        </div>
+
+        <div class="hud-timer" id="hudTimer">00:00</div>
+
+        <div class="hud-right">
+          <div class="hud-gun" id="hudGun">灰雀 P-1</div>
+          <div class="hud-slots" id="hudSlots"></div>
+          <div class="hud-ammo"><b id="hudMag">12</b><span>/</span><em>∞</em></div>
+        </div>
+      </div>
+
+      <div class="bossbar hidden" id="bossBar">
+        <div class="bossbar-name" id="bossName">首领</div>
+        <div class="bossbar-track"><i id="bossFill"></i></div>
+        <div class="bossbar-skill" id="bossSkill">技能</div>
+      </div>
+
+      <div class="hud-cen">
+        <div class="crosshair" id="crosshair">
+          <i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i>
+          <i class="ch dot"></i>
+        </div>
+        <div class="hitmarker" id="hitmarker"><i></i><i></i><i></i><i></i></div>
+        <div class="wavebanner" id="waveBanner"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-tip" id="hudTip">WASD 移动 · 空格 跳跃 · 左键射击 · 右键开镜 · R 换弹 · 1/2 换枪 · Esc 暂停</div>
+      </div>
+    </div>
+
+    <div class="vignette" id="vignette"></div>
+    <div class="scope" id="scope"></div>
+
+    <div class="overlay hidden" id="raidOverlay"></div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/logic.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/raid.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+
+</html>

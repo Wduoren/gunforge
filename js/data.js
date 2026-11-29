@@ -1,0 +1,603 @@
+/* ============================================================
+ * GUNFORGE · 数据表
+ * 所有内容数值集中在这里，改平衡只需要动这个文件。
+ * ============================================================ */
+var DATA = {
+  version: '0.4.0',
+  title: '枪匠',
+  subtitle: 'GUNFORGE / PVE 收集射击',
+
+  staminaMax: 100,
+  playerHP: 120,
+  startWeekday: 4, // 0 周一 — 6 周日，周五开局，两天后就能摸到周本
+  weekdayNames: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+  bossWeekdays: [5, 6],
+
+  rarity: [
+    { tier: 1, name: '普通', color: '#96a0ab' },
+    { tier: 2, name: '精良', color: '#5aa9f0' },
+    { tier: 3, name: '稀有', color: '#b07bff' },
+    { tier: 4, name: '史诗', color: '#ffa43d' },
+    { tier: 5, name: '传说', color: '#ff5d6c' }
+  ],
+
+  /* ---------------- 角色天赋 ----------------
+   * 通关副本给经验，升级只小幅提升：移速 +0.8%/级、生命 +3/级、回血 +0.05/秒每级
+   * 升到 L 级需要 need(L) = xpBase + (L-1)*xpStep
+   */
+  talent: {
+    maxLevel: 20,
+    xpBase: 90,
+    xpStep: 55,
+    hpPerLevel: 3,
+    speedPerLevel: 0.008,
+    regenPerLevel: 0.05
+  },
+  xpByTier: [0, 26, 34, 44, 56, 70], // 按副本 tier 给的基础经验
+  xpBossBonus: 60,                    // 击杀 Boss 额外经验
+
+  /* ---------------- 精英怪 ---------------- */
+  elite: {
+    chance: 0.14,      // 每次刷怪成为精英的概率
+    maxAlive: 2,       // 场上最多同时存在几只
+    fromWave: 2,       // 第几波之后才开始出现
+    hpMul: 1.9, defAdd: 8, dmgMul: 1.3,
+    sizeMul: 1.3, radiusMul: 1.12,
+    xp: 30,            // 击杀精英额外经验（本次副本结束时结算）
+    cdMul: 1.7,        // 精英技能冷却倍率（越大越久，避免技能刷屏）
+    openCd: [2.5, 5],  // 第一次放技能的随机延迟
+    controlOnlyTier: 2,// tier <= 2 的低级副本，精英只会放控制技
+    controlSkills: ['charge', 'slowfield', 'field', 'quake'],
+    rangedSkills: ['spitfan', 'nova', 'beam'],
+    skills: ['charge', 'spitfan', 'slowfield']
+  },
+
+  /* ---------------- 技能（精英与 Boss 共用） ----------------
+   * kind: ranged = 伤害型，control = 控制型
+   * cd = 冷却秒；charge = 起手前摇（用于显示预警圈）；radius = 波及半径
+   */
+  skills: {
+    nova: {
+      id: 'nova', name: '熔核喷发', kind: 'ranged', cd: 8.5, charge: 0.9,
+      dmg: 26, radius: 2.4, count: 5, color: '#ff7a3d', desc: '朝玩家脚下砸一圈熔岩弹'
+    },
+    quake: {
+      id: 'quake', name: '震地', kind: 'control', cd: 12, charge: 0.7,
+      dmg: 12, radius: 4.6, slowMul: 0.45, slowT: 3.2, knock: 2.4,
+      color: '#ffb02e', desc: '震开周围，减速 55%'
+    },
+    beam: {
+      id: 'beam', name: '裂界射线', kind: 'ranged', cd: 7, charge: 0.8,
+      dmg: 24, radius: 1.5, projSpeed: 17, color: '#5ad6c0', desc: '一道高速贯穿射线'
+    },
+    field: {
+      id: 'field', name: '重力场', kind: 'control', cd: 12.5, charge: 0.6,
+      dmg: 6, radius: 5, slowMul: 0.5, slowT: 4, knock: 0,
+      color: '#8f7bff', desc: '在玩家附近压出减速力场'
+    },
+    charge: {
+      id: 'charge', name: '蛮冲', kind: 'control', cd: 9, charge: 0.55,
+      dmg: 18, radius: 1.8, slowMul: 0.7, slowT: 1.6, knock: 3.2,
+      color: '#ff8a5c', desc: '蹬地冲过来撞飞玩家'
+    },
+    spitfan: {
+      id: 'spitfan', name: '酸扇', kind: 'ranged', cd: 6.5, charge: 0.5,
+      dmg: 13, radius: 1.6, count: 3, spread: 0.5, color: '#b6ff6a', desc: '扇形吐出三发酸液'
+    },
+    slowfield: {
+      id: 'slowfield', name: '黏滞域', kind: 'control', cd: 10.5, charge: 0.5,
+      dmg: 4, radius: 4.2, slowMul: 0.4, slowT: 3, knock: 0,
+      color: '#7fd6ff', desc: '脚下漫开的黏滞液，减速 60%'
+    }
+  },
+
+  /* ---------------- 枪械品质：造枪时随机出三档，只影响伤害 ---------------- */  qualities: [
+    { id: 'worn', name: '粗糙', dmgMul: 0.85, salvageMul: 0.8, weight: 0.30, color: '#93a0ad' },
+    { id: 'std', name: '标准', dmgMul: 1.0, salvageMul: 1.0, weight: 0.52, color: '#dfe7ef' },
+    { id: 'fine', name: '精制', dmgMul: 1.22, salvageMul: 1.3, weight: 0.18, color: '#ffc35a' }
+  ],
+
+  /* ---------------- 原材料：每档 4 种（基础 2 + 进阶 2），共 22 种 ----------------
+   * 基础两种来自 SITE-x0 副本，进阶两种来自同档的 SITE-x5 新副本
+   */
+  materials: [
+    { id: 'scrap', name: '废铁', tier: 1, char: '铁', desc: '拆解场捡下来的锈铁，量大管饱。' },
+    { id: 'lead', name: '铅皮', tier: 1, char: '铅', desc: '软塌塌的铅板，切起来费手。' },
+    { id: 'slag', name: '炉渣', tier: 1, char: '渣', desc: '水沟里沉底的碎渣，掺着没烧完的焦。' },
+    { id: 'oil', name: '废机油', tier: 1, char: '油', desc: '黑得发绿的旧油，能当临时淬火液。' },
+
+    { id: 'copper', name: '铜锭', tier: 2, char: '铜', desc: '矿坑里翻出来的导电铜，沉甸甸。' },
+    { id: 'nitre', name: '硝石', tier: 2, char: '硝', desc: '泛着白霜的晶体，火药味很冲。' },
+    { id: 'zinc', name: '锌块', tier: 2, char: '锌', desc: '镀层用的锌，敲起来闷响。' },
+    { id: 'charcoal', name: '木炭', tier: 2, char: '炭', desc: '锅炉房里剩下的炭块，烧得透，温度高。' },
+
+    { id: 'steel', name: '精钢', tier: 3, char: '钢', desc: '铸造厂的主料，硬度大，韧性也够。' },
+    { id: 'alum', name: '铝材', tier: 3, char: '铝', desc: '轻得不像话，做护木再合适不过。' },
+    { id: 'chrome', name: '镀铬料', tier: 3, char: '铬', desc: '窑炉边结的硬壳，抛光后亮得照人。' },
+    { id: 'ceramic', name: '陶瓷胚', tier: 3, char: '陶', desc: '没上釉的白胚，隔热性能惊人。' },
+
+    { id: 'tungsten', name: '钨钢', tier: 4, char: '钨', desc: '深层熔渣里析出的硬骨头，车刀都费劲。' },
+    { id: 'polymer', name: '高聚物', tier: 4, char: '胶', desc: '黑得发亮的工程塑料，耐热不变形。' },
+    { id: 'carbon', name: '碳纤维', tier: 4, char: '碳', desc: '冷却塔顶层刮下来的丝束，轻得像假货。' },
+    { id: 'coolant', name: '冷却液', tier: 4, char: '冷', desc: '蓝绿色的导热液，沾手一整天发凉。' },
+
+    { id: 'titanium', name: '钛合金', tier: 5, char: '钛', desc: '裂谷底部的传说材料，轻且咬得住。' },
+    { id: 'crystal', name: '稀土晶体', tier: 5, char: '晶', desc: '会自己发出微弱蓝光，用来做线圈。' },
+    { id: 'iridium', name: '铱合金', tier: 5, char: '铱', desc: '残骸里唯一没熔化的东西，密度吓人。' },
+    { id: 'plasma', name: '等离子浆', tier: 5, char: '浆', desc: '封在磁瓶里的高温流体，搬运时别抖。' },
+
+    { id: 'shard', name: '棱镜碎片', tier: 3, char: '碎', boss: true, desc: '从守卫身上崩下来的镜片残块，低级瞄具拿它凑合。' },
+    { id: 'prism', name: '精密棱镜', tier: 5, char: '棱', boss: true, desc: '只从周本巨像身上取得，高档瞄具的核心。' }
+  ],
+
+  /* ---------------- 半成品：15 种 ---------------- */
+  semis: [
+    { id: 'barrel', name: '枪管毛坯', tier: 1, char: '管', desc: '还没切膛线的厚壁管。', cost: { scrap: 6, lead: 2 } },
+    { id: 'receiver', name: '机匣壳体', tier: 1, char: '匣', desc: '装枪机和击发的壳体。', cost: { scrap: 8, lead: 1 } },
+    { id: 'spring', name: '复进簧组', tier: 1, char: '簧', desc: '回弹手感全靠这一把簧。', cost: { lead: 4, scrap: 2 } },
+    { id: 'grip', name: '握把骨架', tier: 1, char: '握', desc: '打磨过的人体工学骨架。', cost: { scrap: 4, lead: 3 } },
+    { id: 'sear', name: '扳机组', tier: 1, char: '扳', desc: '阻铁、簧片和一点点手感。', cost: { lead: 5, scrap: 2 } },
+
+    { id: 'bolt', name: '枪机组件', tier: 2, char: '机', desc: '闭锁可靠，抛壳顺滑。', cost: { copper: 4, nitre: 2 } },
+    { id: 'feed', name: '供弹机构', tier: 2, char: '供', desc: '不卡壳就是好东西。', cost: { copper: 3, nitre: 3 } },
+    { id: 'mag', name: '弹匣壳体', tier: 2, char: '匣', desc: '冲压成型，卡笋紧实。', cost: { copper: 6, nitre: 1 } },
+
+    { id: 'liner', name: '膛线衬管', tier: 3, char: '膛', desc: '冷锻膛线，弹道稳。', cost: { steel: 4, alum: 2 } },
+    { id: 'stock', name: '枪托骨架', tier: 3, char: '托', desc: '折叠托，抵肩不硌人。', cost: { alum: 4, steel: 2 } },
+    { id: 'shroud', name: '耐热护木', tier: 3, char: '护', desc: '连打三百发也不烫手。', cost: { steel: 3, alum: 3 } },
+
+    { id: 'ablative', name: '抗烧蚀套件', tier: 4, char: '蚀', desc: '一层层烧掉自己，保住枪管。', cost: { tungsten: 3, polymer: 3 } },
+    { id: 'floatrail', name: '浮置导轨', tier: 4, char: '轨', desc: '护木不碰枪管，精度就上来了。', cost: { polymer: 5, tungsten: 1 } },
+
+    { id: 'opticbase', name: '瞄具基座', tier: 5, char: '基', desc: '微米级平面，镜装上去不歪。', cost: { titanium: 2, crystal: 3 } },
+    { id: 'coil', name: '磁轨线圈', tier: 5, char: '圈', desc: '充能时会有嗡鸣。', cost: { titanium: 4, crystal: 4 } },
+
+    /* 进阶半成品：吃同档的「进阶原材料」，只在 SITE-x5 新副本里刷得到 */
+    { id: 'rivet', name: '铆接件', tier: 1, char: '铆', desc: '铆死就不打算拆的连接件，很粗糙但很牢。', cost: { slag: 4, oil: 2, scrap: 2 } },
+    { id: 'heatex', name: '热交换管', tier: 2, char: '换', desc: '一圈圈盘起来的细管，散热效率顶得上三片鳍片。', cost: { zinc: 4, charcoal: 2, copper: 2 } },
+    { id: 'ceramicliner', name: '陶瓷内衬', tier: 3, char: '瓷', desc: '贴在内壁上的一层白瓷，连打不烫手。', cost: { ceramic: 3, chrome: 3, steel: 2 } },
+    { id: 'carbonbody', name: '碳纤维机匣', tier: 4, char: '纤', desc: '整块织出来的机匣，比钢的轻一半。', cost: { carbon: 4, coolant: 2, polymer: 2 } },
+    { id: 'plasmaring', name: '等离子导流环', tier: 5, char: '环', desc: '把等离子束箍在轴线上，炮口不再炸毛。', cost: { plasma: 3, iridium: 2, crystal: 2 } }
+  ],
+
+  /* ---------------- 枪械 ---------------- */
+  guns: [
+    {
+      id: 'sparrow', name: '灰雀 P-1', tier: 1, style: 'pistol',
+      desc: '配发的制式手枪。不好用，但比空手强。',
+      dmg: 26, rpm: 330, mag: 12, reload: 1.45, spread: 2.2, recoil: 6,
+      pellets: 1, auto: true, pierce: 0, adsZoom: 1.25,
+      recipe: { barrel: 1, receiver: 1, spring: 1, grip: 1, sear: 1 }
+    },
+    {
+      id: 'wolf', name: '灰狼 SMG', tier: 2, style: 'smg',
+      desc: '射速快、后坐小，贴脸扫射很舒服。',
+      dmg: 17, rpm: 780, mag: 30, reload: 2.1, spread: 2.9, recoil: 2.8,
+      pellets: 1, auto: true, pierce: 0, adsZoom: 1.2,
+      recipe: { barrel: 1, receiver: 1, spring: 1, grip: 1, sear: 1, bolt: 1, heatex: 1, mag: 1 }
+    },
+    {
+      id: 'bonebreak', name: '碎骨 S-12', tier: 2, style: 'shotgun',
+      desc: '八颗铅丸的近距说服力。泵动，上膛慢。',
+      dmg: 15, rpm: 100, mag: 6, reload: 2.9, spread: 7.5, recoil: 14,
+      pellets: 8, auto: true, pierce: 0, adsZoom: 1.15,
+      recipe: { barrel: 2, receiver: 1, spring: 1, grip: 1, bolt: 1, feed: 1 }
+    },
+    {
+      id: 'anvil', name: '铁砧 AR-3', tier: 3, style: 'rifle',
+      desc: '中距离的可靠答案。护木一换，操控立刻不一样。',
+      dmg: 25, rpm: 650, mag: 30, reload: 2.0, spread: 1.4, recoil: 2.2,
+      pellets: 1, auto: true, pierce: 0, adsZoom: 1.35,
+      recipe: { barrel: 2, receiver: 1, spring: 2, bolt: 1, feed: 2, mag: 1, liner: 1, ceramicliner: 1 }
+    },
+    {
+      id: 'thunder', name: '雷铸 DMR-4', tier: 4, style: 'dmr',
+      desc: '一发一个，慢但很准。适合架住长廊走线。',
+      dmg: 80, rpm: 180, mag: 10, reload: 2.4, spread: 0.7, recoil: 8,
+      pellets: 1, auto: true, pierce: 1, adsZoom: 1.6,
+      recipe: { barrel: 2, receiver: 1, bolt: 1, mag: 1, liner: 2, stock: 1, carbonbody: 2, opticbase: 1 }
+    },
+    {
+      id: 'obsidian', name: '黑曜磁轨炮', tier: 5, style: 'rail',
+      desc: '线圈加速，一枪穿透两个以上。后坐像被踹了一脚。',
+      dmg: 200, rpm: 95, mag: 5, reload: 3.2, spread: 0.5, recoil: 11,
+      pellets: 1, auto: true, pierce: 3, adsZoom: 1.5,
+      recipe: { barrel: 2, receiver: 2, liner: 2, plasmaring: 1, ablative: 2, floatrail: 2, opticbase: 2, coil: 3 }
+    },
+    {
+      id: 'jaws', name: '铁颚 R-2', tier: 1, style: 'pistol', trim: '#ffd27a',
+      desc: '大口径转轮手枪。六发，一发一个，慢但很实在。',
+      dmg: 48, rpm: 170, mag: 6, reload: 2.05, spread: 1.2, recoil: 10,
+      pellets: 1, auto: true, pierce: 0, adsZoom: 1.3,
+      recipe: { barrel: 2, receiver: 1, sear: 1, rivet: 1, spring: 1 }
+    },
+    {
+      id: 'hornet', name: '蜂巢 LMG-5', tier: 3, style: 'lmg',
+      desc: '弹链供弹，七十五发一口气泼完。端着走别指望准。',
+      dmg: 21, rpm: 800, mag: 75, reload: 3.8, spread: 3.2, recoil: 3.2,
+      pellets: 1, auto: true, pierce: 0, adsZoom: 1.2,
+      recipe: { barrel: 2, receiver: 2, bolt: 1, feed: 2, mag: 2, liner: 1, shroud: 2, stock: 1 }
+    },
+    {
+      id: 'longspike', name: '长钉 SR-6', tier: 4, style: 'sniper',
+      desc: '拉栓单发，一发能串穿两个。开镜之后几乎不动。',
+      dmg: 260, rpm: 52, mag: 4, reload: 3.0, spread: 0.28, recoil: 16,
+      pellets: 1, auto: true, pierce: 2, adsZoom: 2.2,
+      recipe: { barrel: 2, receiver: 1, bolt: 1, mag: 1, liner: 2, stock: 2, ablative: 2, floatrail: 1 }
+    },
+    {
+      id: 'judge', name: '裁决者 SG-9', tier: 5, style: 'shotgun', trim: '#ff8a5c',
+      desc: '十颗钨芯弹丸，四发弹仓。贴脸时它就是道理。',
+      dmg: 26, rpm: 68, mag: 4, reload: 3.6, spread: 9, recoil: 20,
+      pellets: 10, auto: true, pierce: 0, adsZoom: 1.1,
+      recipe: { barrel: 2, receiver: 2, liner: 2, shroud: 2, ablative: 1, floatrail: 2, opticbase: 1, coil: 1 }
+    }
+  ],
+
+  /* ---------------- 配件：5 档 × 3 槽（瞄具 / 减后坐 / 枪口） ----------------
+   * cost     = 半成品（制造台产出）
+   * matCost  = 原材料（低档瞄具吃守卫的棱镜碎片，高档瞄具吃巨像的精密棱镜）
+   * 枪口件只压散布（连射散得没那么开）
+   */
+  attachments: [
+    {
+      id: 'ironclad', name: '精工机瞄', slot: 'optic', tier: 1,
+      desc: '一块磨平的缺口照门。便宜，但真的比裸机瞄好用。',
+      cost: { grip: 2, sear: 1 }, matCost: { shard: 2 },
+      spreadMul: 0.95, zoom: 1.15
+    },
+    {
+      id: 'pad', name: '橡胶托垫', slot: 'stab', tier: 1,
+      desc: '垫在枪托后面的一块胶，撞肩轻了些。',
+      cost: { grip: 2 }, recoilMul: 0.9, spreadMul: 1.0
+    },
+    {
+      id: 'holo', name: '全息环镜', slot: 'optic', tier: 2,
+      desc: '一圈悬浮光点，扫射时比铁瞄快半拍。',
+      cost: { bolt: 1, feed: 1 }, matCost: { shard: 3 },
+      spreadMul: 0.9, zoom: 1.25
+    },
+    {
+      id: 'brake', name: '制退器', slot: 'stab', tier: 2,
+      desc: '横向泄压，枪口上跳更少，但会更响。',
+      cost: { spring: 1 }, recoilMul: 0.78, spreadMul: 1.04
+    },
+    {
+      id: 'reddot', name: '微型红点', slot: 'optic', tier: 3,
+      desc: '视野干净的 1.3 倍红点，机瞄的升级版。',
+      cost: { opticbase: 1 }, matCost: { shard: 4, prism: 1 },
+      spreadMul: 0.82, zoom: 1.3
+    },
+    {
+      id: 'buffer', name: '缓冲托', slot: 'stab', tier: 3,
+      desc: '液压缓冲，连发时准星稳得离谱。',
+      cost: { stock: 1, spring: 1 }, matCost: { polymer: 6 },
+      recoilMul: 0.66, spreadMul: 0.98
+    },
+    {
+      id: 'prism2', name: '棱镜 2×', slot: 'optic', tier: 4,
+      desc: '两倍定倍镜，中距离咬头很好用。',
+      cost: { opticbase: 1, liner: 1 }, matCost: { prism: 2, crystal: 1 },
+      spreadMul: 0.68, zoom: 1.8
+    },
+    {
+      id: 'tuner', name: '弹道调谐器', slot: 'stab', tier: 4,
+      desc: '前后配重重新调过，抬枪几乎不跳。',
+      cost: { liner: 1, stock: 1, floatrail: 1 }, matCost: { tungsten: 2 },
+      recoilMul: 0.56, spreadMul: 0.94
+    },
+    {
+      id: 'prism4', name: '棱镜 4×', slot: 'optic', tier: 5,
+      desc: '四倍定倍镜，开镜后枪口几乎不抖。',
+      cost: { opticbase: 1 }, matCost: { prism: 4, crystal: 2 },
+      spreadMul: 0.55, zoom: 2.4
+    },
+    {
+      id: 'gyro', name: '磁稳后座', slot: 'stab', tier: 5,
+      desc: '线圈把后坐吃掉一半，连磁轨炮都变得听话。',
+      cost: { coil: 1, floatrail: 1 }, matCost: { crystal: 2 },
+      recoilMul: 0.45, spreadMul: 0.9
+    },
+
+    /* ---- 枪口：只压子弹散布 ---- */
+    {
+      id: 'cork', name: '简易膛口帽', slot: 'muzzle', tier: 1,
+      desc: '一片压紧的铅皮，把枪口的乱流兜住一点。',
+      cost: { barrel: 1 }, matCost: { lead: 4 },
+      spreadMul: 0.88
+    },
+    {
+      id: 'comp', name: '补偿器', slot: 'muzzle', tier: 2,
+      desc: '上开孔泄气，枪口不乱甩，连射收得住。',
+      cost: { bolt: 1 }, matCost: { copper: 6 },
+      spreadMul: 0.8, recoilMul: 0.94
+    },
+    {
+      id: 'heavybarrel', name: '加重枪管', slot: 'muzzle', tier: 3,
+      desc: '管壁加厚半圈，重是重了点，但打得直。',
+      cost: { liner: 1, shroud: 1 }, matCost: { steel: 8 },
+      spreadMul: 0.72, recoilMul: 0.96
+    },
+    {
+      id: 'harmon', name: '谐振抑制器', slot: 'muzzle', tier: 4,
+      desc: '抵消枪管自振，长连发也不会飘成一片。',
+      cost: { floatrail: 1, liner: 2 }, matCost: { tungsten: 3 },
+      spreadMul: 0.62, recoilMul: 0.92
+    },
+    {
+      id: 'gyrobarrel', name: '磁稳枪管', slot: 'muzzle', tier: 5,
+      desc: '线圈在管内把弹头扶正，散布小到几乎看不出来。',
+      cost: { coil: 1, floatrail: 1 }, matCost: { crystal: 3 },
+      spreadMul: 0.5, recoilMul: 0.88
+    }
+  ],
+
+  /* ---------------- 敌人：速度 / 血量 / 防御 ----------------
+   * ranged: 会保持距离吐酸液；range = 开火距离，fireRate = 间隔秒，projSpeed = 弹速
+   * head: 顶部多少比例的「可见图形高度」算头部（命中判定用，跟图形对齐）
+   */
+  enemies: {
+    crawler: { name: '爬行体', hp: 55, speed: 2.7, def: 0, dmg: 9, radius: 0.42, scale: 0.85, head: 0.42, color: '#8c6b52', metal: '#5c4a3c' },
+    trooper: { name: '装甲兵', hp: 110, speed: 1.55, def: 25, dmg: 16, radius: 0.5, scale: 1.12, head: 0.22, color: '#5f7285', metal: '#3d4b5a' },
+    rusher: { name: '冲锋兵', hp: 80, speed: 3.45, def: 8, dmg: 13, radius: 0.4, scale: 1.0, head: 0.26, color: '#7d5a3d', metal: '#4d3b2c' },
+    swarm: { name: '蚀虫', hp: 26, speed: 4.1, def: 0, dmg: 7, radius: 0.3, scale: 0.62, head: 0.38, color: '#6f7a44', metal: '#414a2a' },
+    brute: { name: '重装蛮兵', hp: 220, speed: 0.95, def: 48, dmg: 30, radius: 0.72, scale: 1.55, head: 0.18, color: '#6a5a55', metal: '#413534' },
+    spitter: {
+      name: '酸囊', hp: 95, speed: 1.4, def: 12, dmg: 15, radius: 0.5, scale: 1.05, head: 0.2,
+      color: '#6b7a3f', metal: '#39421f', ranged: true, range: 9, fireRate: 2.6, projSpeed: 11
+    },
+    boss: { name: '熔核巨像', hp: 2400, speed: 1.15, def: 45, dmg: 34, radius: 1.1, scale: 2.3, head: 0.16, color: '#7a3b38', metal: '#43262a', skills: ['nova', 'quake'] },
+    warden: { name: '裂隙守卫', hp: 900, speed: 1.0, def: 30, dmg: 22, radius: 0.95, scale: 1.9, head: 0.2, color: '#4c6b62', metal: '#2c3f3a', skills: ['beam', 'field'] }
+  },
+
+  /* ---------------- 副本：每个产 2 种原材料 ---------------- */
+  dungeons: [
+    {
+      id: 'd1', code: 'SITE-01', name: '废料堆场', tier: 1, stamina: 20,
+      mats: ['scrap', 'lead'], waves: [12, 15, 18], maxAlive: 6,
+      mix: { crawler: 0.62, swarm: 0.22, trooper: 0.16 },
+      drop: [12, 18], time: '约 3 分钟',
+      desc: '锈成一片的露天拆解场。敌人零散、皮薄，适合熟悉手感。',
+      theme: { wall: '#6b5a49', wall2: '#54483c', wall3: '#7c6a4f', floor: '#2a2420', fog: '#120f0c', accent: '#c9a15c' }
+    },
+    {
+      id: 'd2', code: 'SITE-02', name: '硝烟矿坑', tier: 2, stamina: 22,
+      mats: ['copper', 'nitre'], waves: [12, 15, 18, 20], maxAlive: 6,
+      mix: { crawler: 0.45, swarm: 0.2, trooper: 0.22, rusher: 0.13 },
+      drop: [10, 16], time: '约 3.5 分钟',
+      desc: '会渗水的废矿道，硝石粉尘一碰火星就着。',
+      theme: { wall: '#4c5560', wall2: '#3b434d', wall3: '#5b6672', floor: '#1c2126', fog: '#0b0f13', accent: '#6fd0d6' }
+    },
+    {
+      id: 'd3', code: 'SITE-03', name: '合金铸造厂', tier: 3, stamina: 24,
+      mats: ['steel', 'alum'], waves: [12, 15, 18, 20], maxAlive: 6,
+      mix: { crawler: 0.3, trooper: 0.28, rusher: 0.2, spitter: 0.12, brute: 0.1 },
+      drop: [8, 12], time: '约 4 分钟',
+      desc: '还在运转的铸造线，传送带声里混着金属脚步声。',
+      theme: { wall: '#5a5c60', wall2: '#43464a', wall3: '#6b6e73', floor: '#222326', fog: '#0d0e10', accent: '#ffa43d' }
+    },
+    {
+      id: 'd4', code: 'SITE-04', name: '熔渣深层', tier: 4, stamina: 26,
+      mats: ['tungsten', 'polymer'], waves: [14, 16, 18, 20], maxAlive: 7,
+      mix: { crawler: 0.22, trooper: 0.26, rusher: 0.18, spitter: 0.16, brute: 0.18 },
+      drop: [6, 9], time: '约 4.5 分钟',
+      desc: '地热把岩壁烧成暗红色，越往下走，敌人体格越好。',
+      theme: { wall: '#5d4038', wall2: '#452f2a', wall3: '#6d4b3f', floor: '#241715', fog: '#100807', accent: '#ff6a3d' }
+    },
+    {
+      id: 'd5', code: 'SITE-05', name: '黑曜裂谷', tier: 5, stamina: 28,
+      mats: ['titanium', 'crystal'], waves: [12, 14, 16, 18], maxAlive: 7,
+      mix: { crawler: 0.18, trooper: 0.24, rusher: 0.16, spitter: 0.2, brute: 0.22 },
+      drop: [4, 7], time: '约 5 分钟',
+      desc: '谷底泛着冷光，稀土晶体长在裂缝里，也长在敌人身上。',
+      theme: { wall: '#3b3a4a', wall2: '#2b2a37', wall3: '#4a495e', floor: '#16151c', fog: '#07070c', accent: '#8f7bff' }
+    },
+    /* ---- 进阶副本：每档一个，专门刷该档的「进阶原材料」 ---- */
+    {
+      id: 'd1b', code: 'SITE-06', name: '铁锈水沟', tier: 1, stamina: 22,
+      mats: ['slag', 'oil'], waves: [12, 15, 18], maxAlive: 6,
+      mix: { crawler: 0.55, swarm: 0.25, rusher: 0.2 },
+      drop: [12, 18], time: '约 3 分钟',
+      desc: '场子底下的排水沟，油污浮在水面上，走一步滑半步。',
+      theme: { wall: '#5b5647', wall2: '#454137', wall3: '#6c6553', floor: '#211f1a', fog: '#0f0e0b', accent: '#c8b060' }
+    },
+    {
+      id: 'd2b', code: 'SITE-07', name: '废弃锅炉房', tier: 2, stamina: 24,
+      mats: ['zinc', 'charcoal'], waves: [12, 15, 18, 20], maxAlive: 6,
+      mix: { crawler: 0.4, trooper: 0.25, rusher: 0.2, swarm: 0.15 },
+      drop: [10, 16], time: '约 3.5 分钟',
+      desc: '六台报废锅炉烧了二十年，炉膛里还留着能用的炭。',
+      theme: { wall: '#57504a', wall2: '#423d38', wall3: '#686057', floor: '#201c19', fog: '#100c0a', accent: '#e08a4a' }
+    },
+    {
+      id: 'd3b', code: 'SITE-08', name: '陶瓷窑炉', tier: 3, stamina: 26,
+      mats: ['ceramic', 'chrome'], waves: [12, 15, 18, 20], maxAlive: 6,
+      mix: { crawler: 0.2, trooper: 0.3, rusher: 0.2, spitter: 0.15, brute: 0.15 },
+      drop: [8, 12], time: '约 4 分钟',
+      desc: '窑门半开着，里面码着没上釉的白胚，温度还没散。',
+      theme: { wall: '#5c5850', wall2: '#47443e', wall3: '#6d685e', floor: '#211f1b', fog: '#100f0c', accent: '#d9c9a8' }
+    },
+    {
+      id: 'd4b', code: 'SITE-09', name: '冷却塔底层', tier: 4, stamina: 28,
+      mats: ['coolant', 'carbon'], waves: [14, 16, 18, 20], maxAlive: 7,
+      mix: { crawler: 0.15, trooper: 0.28, rusher: 0.17, spitter: 0.2, brute: 0.2 },
+      drop: [6, 9], time: '约 4.5 分钟',
+      desc: '塔底积着一池蓝绿色的冷却液，头顶还在往下滴水。',
+      theme: { wall: '#3f4f57', wall2: '#2f3d44', wall3: '#4f626c', floor: '#161e22', fog: '#070c0e', accent: '#5ad6c0' }
+    },
+    {
+      id: 'd5b', code: 'SITE-10', name: '铱星残骸', tier: 5, stamina: 30,
+      mats: ['iridium', 'plasma'], waves: [12, 14, 16, 18, 20], maxAlive: 7,
+      mix: { crawler: 0.15, trooper: 0.24, rusher: 0.15, spitter: 0.2, brute: 0.26 },
+      drop: [4, 7], time: '约 5 分钟',
+      desc: '半截坠落的舰体插在谷底，铱合金是唯一没被烧化的部分。',
+      theme: { wall: '#42405a', wall2: '#312f44', wall3: '#514f6e', floor: '#181724', fog: '#08070f', accent: '#a08bff' }
+    },
+    {
+      id: 'coal1', code: 'MINE-01', name: '煤场 · 露天坑', tier: 1, stamina: 16,
+      mats: [], fuel: true, coal: [6, 9], waves: [10, 12, 14], maxAlive: 6,
+      mix: { crawler: 0.55, swarm: 0.3, trooper: 0.15 },
+      drop: [0, 0], time: '约 2.5 分钟',
+      desc: '表层煤被雨泡得发亮，扒开就能铲。够烧、不经烧。',
+      theme: { wall: '#3c3a33', wall2: '#2c2a25', wall3: '#4d4a3f', floor: '#191713', fog: '#0a0907', accent: '#c9a15c' }
+    },
+    {
+      id: 'coal2', code: 'MINE-02', name: '煤场 · 深井', tier: 3, stamina: 24,
+      mats: [], fuel: true, coal: [14, 19], waves: [12, 14, 16, 18], maxAlive: 6,
+      mix: { crawler: 0.3, trooper: 0.28, rusher: 0.18, spitter: 0.12, brute: 0.12 },
+      drop: [0, 0], time: '约 4 分钟',
+      desc: '井下的煤硬得能立住，一铲下去火星四溅。',
+      theme: { wall: '#33343a', wall2: '#24252a', wall3: '#43454c', floor: '#141518', fog: '#07080a', accent: '#ffb02e' }
+    },
+    {
+      id: 'coal3', code: 'MINE-03', name: '煤场 · 焦化炉', tier: 5, stamina: 30,
+      mats: [], fuel: true, coal: [24, 32], waves: [12, 14, 16, 18, 20], maxAlive: 7,
+      mix: { crawler: 0.18, trooper: 0.24, rusher: 0.16, spitter: 0.18, brute: 0.24 },
+      drop: [0, 0], time: '约 5 分钟',
+      desc: '整座焦化炉还在自燃，出来的焦煤烧起来不带烟。',
+      theme: { wall: '#4a3630', wall2: '#33241f', wall3: '#5c4438', floor: '#1b1411', fog: '#0b0605', accent: '#ff7a3d' }
+    },
+    {
+      id: 'boss_low', code: 'RAID-01', name: '周本 · 裂隙守卫', tier: 2, stamina: 24,      mats: ['shard', 'alum'], waves: [8, 10], maxAlive: 5, boss: true, bossType: 'warden',
+      mix: { crawler: 0.5, swarm: 0.3, trooper: 0.2 },
+      drop: [3, 5], time: '约 3 分钟',
+      desc: '守在裂谷入口的低阶守卫。打它掉棱镜碎片——低级瞄具就靠这个。',
+      theme: { wall: '#3f4a52', wall2: '#2f383f', wall3: '#4f5b64', floor: '#151a1e', fog: '#080b0d', accent: '#5ad6c0' }
+    },
+    {
+      id: 'boss', code: 'RAID-00', name: '周本 · 猎杀令', tier: 5, stamina: 40,
+      mats: ['prism', 'crystal'], waves: [10, 12], maxAlive: 6, boss: true, bossType: 'boss',
+      mix: { crawler: 0.3, trooper: 0.3, rusher: 0.2, swarm: 0.2 },
+      drop: [2, 4], time: '约 5 分钟',
+      desc: '只在周末出现的悬赏。清完杂兵后，熔核巨像会从场地中央站起来。',
+      theme: { wall: '#3a2b2e', wall2: '#291e21', wall3: '#4a363a', floor: '#14100f', fog: '#0a0505', accent: '#ff4a4a' }
+    }
+  ]
+};
+
+/* 便捷索引 */
+DATA.matMap = {};
+DATA.materials.forEach(function (m) { DATA.matMap[m.id] = m; });
+DATA.semiMap = {};
+DATA.semis.forEach(function (s) { DATA.semiMap[s.id] = s; });
+DATA.gunMap = {};
+DATA.guns.forEach(function (g) { DATA.gunMap[g.id] = g; });
+DATA.attMap = {};
+DATA.attachments.forEach(function (a) { DATA.attMap[a.id] = a; });
+DATA.dungeonMap = {};
+DATA.dungeons.forEach(function (d) { DATA.dungeonMap[d.id] = d; });
+
+DATA.rarityColor = function (tier) {
+  var r = DATA.rarity[tier - 1];
+  return r ? r.color : '#fff';
+};
+DATA.rarityName = function (tier) {
+  var r = DATA.rarity[tier - 1];
+  return r ? r.name : '';
+};
+
+/* ---------------- 品质索引 ---------------- */
+DATA.qualityMap = {};
+DATA.qualities.forEach(function (q) { DATA.qualityMap[q.id] = q; });
+DATA.qualityOf = function (id) {
+  return DATA.qualityMap[id] || DATA.qualityMap.std;
+};
+/* 按权重随机一个品质（rand 可注入，方便测试） */
+DATA.rollQuality = function (rand) {
+  var r = (typeof rand === 'function' ? rand : Math.random)();
+  var total = 0;
+  DATA.qualities.forEach(function (q) { total += q.weight; });
+  var acc = 0;
+  for (var i = 0; i < DATA.qualities.length; i++) {
+    acc += DATA.qualities[i].weight / total;
+    if (r <= acc) return DATA.qualities[i];
+  }
+  return DATA.qualities[DATA.qualities.length - 1];
+};
+/* 槽位中文名 */
+DATA.slotName = function (slot) {
+  return slot === 'optic' ? '瞄具' : slot === 'stab' ? '稳定' : slot === 'muzzle' ? '枪口' : slot;
+};
+/* ---------------- 燃料与熔炉 ---------------- */
+DATA.fuel = {
+  id: 'coal', name: '煤块', char: '煤',
+  desc: '揣在麻袋里的碎煤，烧起来才好控制火候。'
+};
+DATA.furnace = {
+  maxLevel: 5,
+  ambient: 20,          // 熄火后的室温
+  perCoal: 115,         // 一块煤加多少度
+  decay: 6,             // 每秒自然降温（°C）
+  levels: [
+    { lvl: 1, maxTemp: 820, need: null, coal: 0 },
+    { lvl: 2, maxTemp: 1010, need: 'd2', coal: 30 },
+    { lvl: 3, maxTemp: 1220, need: 'd3', coal: 70 },
+    { lvl: 4, maxTemp: 1460, need: 'd4', coal: 130 },
+    { lvl: 5, maxTemp: 1720, need: 'd5', coal: 220 }
+  ]
+};
+DATA.furnaceLevel = function (lvl) {
+  var L = DATA.furnace.levels;
+  return L[Math.max(0, Math.min(L.length - 1, (lvl || 1) - 1))];
+};
+
+/* 半成品的目标温度：稀有度越高越烫，容差越小 */
+var SEMI_HEAT = {
+  1: { temp: 620, band: 70 },
+  2: { temp: 780, band: 65 },
+  3: { temp: 950, band: 60 },
+  4: { temp: 1180, band: 55 },
+  5: { temp: 1450, band: 50 }
+};
+DATA.semis.forEach(function (s) {
+  var h = SEMI_HEAT[s.tier] || SEMI_HEAT[1];
+  if (s.temp == null) s.temp = h.temp;
+  if (s.band == null) s.band = h.band;
+});
+
+DATA.slots = ['optic', 'stab', 'muzzle'];
+
+/* ---------------- 兑换码 ----------------
+ * 一律不区分大小写、忽略空格与连字符。
+ * repeat: true 表示可以反复兑换（每次都给）。 */
+DATA.codes = [
+  {
+    code: 'GUNFORGE',
+    name: '测试礼包',
+    repeat: true,
+    desc: '解锁全部枪械，每种材料 / 半成品 / 配件 / 煤块各 +100',
+    mats: 100,     // 每种原材料 +N
+    semis: 100,    // 每种半成品 +N
+    atts: 100,     // 每种配件 +N
+    coal: 100,     // 煤块 +N
+    unlockGuns: true
+  },
+  {
+    code: 'COALMAN',
+    name: '煤矿老板',
+    repeat: true,
+    desc: '煤块 +300（烧熔炉用）',
+    coal: 300
+  },
+  {
+    code: 'FIRSTLIGHT',
+    name: '首发礼包',
+    repeat: false,
+    desc: '只能兑一次：解锁全部枪械 + 煤块 50',
+    coal: 50,
+    unlockGuns: true
+  }
+];
+
+/* 归一化：大写、去掉空格和 - _ ，方便玩家怎么打都认 */
+DATA.normCode = function (raw) {
+  return String(raw || '').toUpperCase().replace(/[\s\-_]+/g, '');
+};
+DATA.findCode = function (raw) {
+  var n = DATA.normCode(raw);
+  if (!n) return null;
+  for (var i = 0; i < DATA.codes.length; i++) {
+    if (DATA.normCode(DATA.codes[i].code) === n) return DATA.codes[i];
+  }
+  return null;
+};

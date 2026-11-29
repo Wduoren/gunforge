@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>GUNFORGE · 枪械模型预览</title>
+<style>
+  html, body { margin: 0; background: #14171c; color: #cbd5e1; font: 12px/1.5 "Segoe UI", sans-serif; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; }
+  .cell { background: #1b2027; border: 1px solid #2a3340; border-radius: 6px; padding: 4px; }
+  .cell b { display: block; padding: 2px 4px; font-weight: 600; color: #ffb02e; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<div class="row" id="row"></div>
+<script src="../js/data.js"></script>
+<script src="../js/engine.js"></script>
+<script>
+  var row = document.getElementById('row');
+  function cell(label, art) {
+    var d = document.createElement('div');
+    d.className = 'cell';
+    var b = document.createElement('b');
+    b.textContent = label;
+    d.appendChild(b);
+    var c = document.createElement('canvas');
+    var w = art.w, h = art.h;
+    c.width = w; c.height = h;
+    c.style.width = Math.round(w * 0.5) + 'px';
+    c.style.height = Math.round(h * 0.5) + 'px';
+    var g = c.getContext('2d');
+    g.fillStyle = '#20262e';
+    g.fillRect(0, 0, w, h);
+    g.drawImage(art.canvas, 0, 0);
+    // 十字参考线（准星位置）
+    g.strokeStyle = 'rgba(90,220,255,.55)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+    g.beginPath(); g.moveTo(0, h * 0.5); g.lineTo(w, h * 0.5); g.stroke();
+    // 枪口位置
+    g.fillStyle = '#ff5a3c';
+    g.beginPath(); g.arc(art.muzzle.x, art.muzzle.y, 6, 0, 6.3); g.fill();
+    if (art.sight) {
+      g.strokeStyle = 'rgba(120,255,160,.8)';
+      g.beginPath(); g.arc(art.sight.x, art.sight.y, 12, 0, 6.3); g.stroke();
+    }
+    d.appendChild(c);
+    row.appendChild(d);
+  }
+  DATA.guns.forEach(function (gun) {
+    cell(gun.name + ' · 裸枪', Engine.buildGunArt(gun, null, null));
+    cell(gun.name + ' · 红点', Engine.buildGunArt(gun, 'reddot', null));
+    cell(gun.name + ' · 棱镜4×+制退器', Engine.buildGunArt(gun, 'prism4', 'brake'));
+  });
+</script>
+</body>
+</html>

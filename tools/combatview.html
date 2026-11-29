@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>GUNFORGE · 精英/BOSS/技能预警预览</title>
+<style>
+  body { margin: 0; background: #0a0c10; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #93a0ad; }
+  h1 { font-size: 15px; color: #ffb02e; margin: 14px 18px 6px; letter-spacing: 1px; }
+  p { font-size: 12px; margin: 0 18px 12px; color: #6f7b8a; }
+  #wrap { margin: 0 18px 18px; width: 1200px; }
+  canvas { width: 1200px; height: 720px; display: block; border-radius: 10px; border: 1px solid #1f2734; }
+</style>
+</head>
+<body>
+<h1>战斗画面静态预览</h1>
+<p>用 Engine.Raycaster 直接渲染一帧：精英/BOSS 的浮动血条 + 技能冷却条、地面技能预警圈、敌方投射物。</p>
+<div id="wrap"><canvas id="cv" width="1200" height="720"></canvas></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/engine.js"></script>
+<script>
+(function () {
+  var cv = document.getElementById('cv');
+  var rc = new Engine.Raycaster(cv);
+
+  var MW = 30, MH = 24;
+  var map = new Uint8Array(MW * MH);
+  for (var x = 0; x < MW; x++) { map[x] = 1; map[(MH - 1) * MW + x] = 1; }
+  for (var y = 0; y < MH; y++) { map[y * MW] = 1; map[y * MW + MW - 1] = 1; }
+  [[20, 7], [20, 8], [21, 7], [5, 14], [6, 14], [12, 4], [13, 4], [24, 12]].forEach(function (p) {
+    map[p[1] * MW + p[0]] = 1;
+  });
+
+  /* 地形：一块高台 + 一条斜坡 + 一处洼地，用来看高低差渲染 */
+  var heights = new Float32Array(MW * MH);
+  function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+  for (var cy2 = 0; cy2 < MH; cy2++) {
+    for (var cx2 = 0; cx2 < MW; cx2++) {
+      var h = 0;
+      // 高台：中心 (13,15)，平台区半径 3.4，外圈 2.2 格做斜坡
+      var dxp = (cx2 + 0.5) - 13, dyp = (cy2 + 0.5) - 15;
+      var dp = Math.max(Math.abs(dxp) / 4.2, Math.abs(dyp) / 3.2);
+      h += 0.95 * smooth((1 - dp) / 0.55);
+      // 斜坡：从高台往玩家的方向缓缓落下
+      var ds = Math.max(0, 1 - Math.abs((cy2 + 0.5) - 12.2) / 2.4) * Math.max(0, 1 - Math.abs((cx2 + 0.5) - 11.5) / 3.2);
+      h += 0.45 * smooth(ds);
+      // 洼地
+      var dw = Math.max(Math.abs((cx2 + 0.5) - 20.5) / 3.4, Math.abs((cy2 + 0.5) - 9.5) / 2.6);
+      h -= 0.34 * smooth((1 - dw) / 0.5);
+      if (map[cy2 * MW + cx2]) h = 0;
+      heights[cy2 * MW + cx2] = Math.max(-0.34, Math.min(0.95, h));
+    }
+  }
+
+  function en(type, x, y, extra) {
+    var art = Engine.buildEnemy(type);
+    return Object.assign({
+      type: type, x: x, y: y,
+      height: Engine.heightOf[type] || 1.3,
+      fade: 1, flash: 0, frame: 0,
+      sprite: art, distToCam: 1, dead: false,
+      hp: DATA.enemies[type].hp, maxHp: DATA.enemies[type].hp
+    }, extra || {});
+  }
+
+  var e1 = en('crawler', 9.3, 8.6, {
+    elite: true, name: '精英 · 爬行体',
+    z: 0.3,
+    hp: DATA.enemies.crawler.hp * 1.9 * 0.45,
+    maxHp: Math.round(DATA.enemies.crawler.hp * 1.9),
+    skills: [{ id: 'charge', name: '蛮冲', kind: 'control', cd: 9, t: 3.4 }]
+  });
+  var e2 = en('brute', 12.2, 13.4, {
+    elite: true, name: '精英 · 重装蛮兵',
+    z: 0.95,
+    hp: DATA.enemies.brute.hp * 1.9 * 0.72,
+    maxHp: Math.round(DATA.enemies.brute.hp * 1.9),
+    skills: [{ id: 'slowfield', name: '黏滞域', kind: 'control', cd: 10.5, t: 6 }]
+  });
+  var boss = en('boss', 15.4, 10.6, {
+    name: '熔核巨像',
+    hp: DATA.enemies.boss.hp * 0.61, maxHp: DATA.enemies.boss.hp,
+    skills: [{ id: 'nova', name: '熔核喷发', kind: 'ranged', cd: 8.5, t: 1.2 }]
+  });
+
+  var scene = {
+    player: { x: 7.6, y: 6.9, angle: 0.42, pitch: 0.02, z: 0, eye: 0.52 },
+    map: map, mapW: MW, mapH: MH,
+    heights: heights,
+    theme: DATA.dungeonMap.d3.theme,
+    fov: 78,
+    ads: false, adsOptic: null,
+    shake: { x: 0, y: 0 },
+    enemies: [e1, e2, boss],
+    shots: [
+      { x0: 15.2, y0: 10.4, x1: 9.1, y1: 7.6, t: 0.45, dur: 1.1, h: 0.9, color: '#ff9a5a', radius: 2.4 },
+      { x0: 12.4, y0: 8.4, x1: 8.6, y1: 7.4, t: 0.2, dur: 0.9, h: 0.85, color: '#b6ff6a', radius: 1.2 }
+    ],
+    telegraphs: [
+      { x: 9.2, y: 7.9, r: 2.4, t: 0.9, dur: 1.4, color: '#ff7a3d' },
+      { x: 11.4, y: 8.8, r: 4.2, t: 0.5, dur: 1.6, color: '#8ad6ff' }
+    ],
+    particles: [],
+    dmgTexts: [
+      { x: 8.4, y: 9.2, h: 1.5, text: '爆头 71', life: 0.6, maxLife: 0.9, color: '#ff9a5a', size: 0.56 },
+      { x: 12.4, y: 8.2, h: 1.3, text: 34, life: 0.5, maxLife: 0.8, color: '#ffd27a', size: 0.45 }
+    ],
+    weapon: {
+      art: Engine.buildGunArt(DATA.gunMap.anvil, 'reddot', 'brake', 'comp'),
+      ads: false, recoilY: 0, reloadDip: 0, swayX: 0, bobY: 0, tilt: 0, flashT: 0
+    }
+  };
+  rc.render(scene);
+})();
+</script>
+</body>
+</html>

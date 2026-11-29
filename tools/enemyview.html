@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>GUNFORGE · 敌人精灵预览</title>
+<style>
+  body { margin: 0; padding: 18px; background: #14171c; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #cfd8e3; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #ffb02e; letter-spacing: 1px; }
+  p.hint { margin: 0 0 16px; font-size: 12px; color: #7d8794; }
+  .grid { display: grid; grid-template-columns: repeat(4, 300px); gap: 12px; }
+  .cell { background: #1b2129; border: 1px solid #2a3340; border-radius: 8px; padding: 8px; }
+  .cell .name { font-size: 12px; color: #ffb02e; margin-bottom: 6px; }
+  .cell .name span { color: #7d8794; }
+  .frames { display: flex; gap: 2px; }
+  .frames canvas { background: linear-gradient(#20262e, #171c22); border-radius: 4px; image-rendering: auto; }
+  .stats { font-size: 11px; color: #8b96a3; margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1>敌人精灵预览</h1>
+<p class="hint">每种敌人 4 帧（Boss 2 帧）+ 白色闪白帧。数据来自 js/data.js。</p>
+<div class="grid" id="grid"></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/engine.js"></script>
+<script>
+(function () {
+  var grid = document.getElementById('grid');
+  Object.keys(DATA.enemies).forEach(function (type) {
+    var E = DATA.enemies[type];
+    var art = Engine.buildEnemy(type);
+    var cell = document.createElement('div');
+    cell.className = 'cell';
+    var html = '<div class="name">' + E.name + ' <span>(' + type + ')  ' +
+      art.w + '×' + art.h + '</span></div>';
+    cell.innerHTML = html + '<div class="frames"></div>' +
+      '<div class="stats">血量 ' + E.hp + ' · 速度 ' + E.speed + ' · 防御 ' + E.def +
+      ' · 伤害 ' + E.dmg + (E.ranged ? ' · 远程 ' + E.range + ' 格' : '') + '</div>';
+    var row = cell.querySelector('.frames');
+    art.frames.forEach(function (f, i) {
+      var c = f;
+      c.style.width = art.w + 'px';
+      c.style.height = art.h + 'px';
+      row.appendChild(c);
+    });
+    var flash = art.flash[0];
+    flash.style.width = art.w + 'px';
+    flash.style.height = art.h + 'px';
+    row.appendChild(flash);
+    grid.appendChild(cell);
+  });
+})();
+</script>
+</body>
+</html>
