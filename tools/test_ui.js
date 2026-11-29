@@ -144,6 +144,37 @@ ok(byId('topWeek').textContent === '周五', '顶栏星期', byId('topWeek').tex
 ok(byId('nav').innerHTML.indexOf('军械库') >= 0, '导航渲染');
 ok(byId('modalRoot').innerHTML.indexOf('键位') >= 0 || byId('modalRoot').innerHTML.length > 0, '首次进入弹出玩法说明');
 
+section('开始界面');
+{
+  const sh = byId('startScreen');
+  ok(!sh.classList.contains('hidden'), '默认显示开始界面');
+  ok(sh.innerHTML.indexOf('data-zone="combat"') >= 0 &&
+    sh.innerHTML.indexOf('data-zone="forge"') >= 0 &&
+    sh.innerHTML.indexOf('data-zone="assemble"') >= 0, '三大板块卡片都在');
+  ok(sh.innerHTML.indexOf('战斗') >= 0 && sh.innerHTML.indexOf('熔炼') >= 0 &&
+    sh.innerHTML.indexOf('组装枪械') >= 0, '板块标题正确');
+  ok((sh.innerHTML.match(/data-zone-art=/g) || []).length === 3, '每个板块都带一张插图');
+  ok(sh.innerHTML.indexOf('体力') >= 0 && sh.innerHTML.indexOf('煤块') >= 0,
+    '板块上写着进入要求');
+  // 点「熔炼」板块：回到主界面 → 制造台 · 半成品
+  sh.dispatch('click', { target: { closest: () => ({ getAttribute: () => 'forge' }) } });
+  ok(sh.classList.contains('hidden'), '点板块后开始界面收起');
+  ok(byId('content').innerHTML.indexOf('熔炉') >= 0, '落到熔炉页面');
+}
+
+section('枪械图片');
+{
+  nav('craft');
+  click('craftTab', { 'data-id': 'gun' });
+  const c = byId('content').innerHTML;
+  ok(c.indexOf('data-art="gun"') >= 0, '制造页枪械卡带缩略图 canvas');
+  ok(c.indexOf('gcc-art') >= 0, '缩略图外层样式存在');
+  ok((c.match(/data-art="gun"/g) || []).length === DATA.guns.length, '每把枪都有一张图');
+  nav('arsenal');
+  ok(byId('content').innerHTML.indexOf('gcard-art') >= 0, '军械库枪械卡带图');
+  nav('raid');
+}
+
 section('天赋 / 分组');
 {
   const c = byId('content').innerHTML;

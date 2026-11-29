@@ -187,6 +187,20 @@ tryIt('castDistance / lineOfSight', () => {
   Engine.lineOfSight(map, 30, 24, 6.5, 6.5, 12.5, 12.5);
 });
 
+section('首页插图');
+['combat', 'forge', 'assemble'].forEach((kind) => {
+  tryIt('zoneArt(' + kind + ')', () => {
+    const c = Engine.zoneArt(kind);
+    if (!c || !c.width || !c.height) throw new Error('没拿到画布');
+    if (c.width !== 520 || c.height !== 320) throw new Error('尺寸不对 ' + c.width + 'x' + c.height);
+    if (Engine.zoneArt(kind) !== c) throw new Error('没有缓存');
+  });
+});
+tryIt('三种板块插图内容不同', () => {
+  const a = Engine.zoneArt('combat'), b = Engine.zoneArt('forge'), d = Engine.zoneArt('assemble');
+  if (a === b || b === d || a === d) throw new Error('三张图是同一个对象');
+});
+
 console.log('');
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);

@@ -794,3 +794,117 @@ kbd {
 .heat-chip.lock { color: #c25a5a; border-color: #5a2d2d; }
 .heat-tip { display: block; font-style: normal; font-size: 10.5px; color: #5d6875; margin-top: 2px; }
 .crow[data-state="ok"] { border-color: #2f5d57; }
+
+/* ============================================================
+   开始界面（v0.12）：三大板块入口
+   ============================================================ */
+.start-screen {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column;
+  padding: 42px min(6vw, 76px) 28px;
+  background:
+    radial-gradient(1100px 620px at 50% -12%, #18222d 0%, #0a0d12 58%, #05070a 100%);
+  overflow-y: auto;
+}
+.start-screen.hidden { display: none; }
+.start-top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.start-mark {
+  width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+  background: linear-gradient(160deg, var(--amber), var(--amber2));
+  color: #0a0c10; font-weight: 800; font-size: 17px; letter-spacing: .5px;
+}
+.start-title { font-size: 32px; font-weight: 800; letter-spacing: 3px; line-height: 1.1; }
+.start-title span { color: var(--amber); font-weight: 700; letter-spacing: 4px; font-size: 18px; margin-left: 6px; }
+.start-sub { color: var(--muted); font-size: 12px; letter-spacing: 1.6px; margin-top: 6px; }
+.start-spacer { flex: 1; }
+.start-save { text-align: right; color: var(--dim); font-size: 11.5px; line-height: 1.8; }
+.start-save b { color: #cdd8e4; font-family: var(--mono); font-weight: 600; }
+
+.start-zones {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px; margin-top: 30px; align-content: start;
+}
+.szone {
+  border: 1px solid #1e2833; border-radius: 14px; overflow: hidden;
+  background: #0d1117; display: flex; flex-direction: column;
+  cursor: pointer; transition: border-color .16s, transform .16s, box-shadow .16s;
+}
+.szone:hover { border-color: #46586b; transform: translateY(-2px); box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
+.szone.locked { opacity: .92; }
+.szone-art { position: relative; aspect-ratio: 13 / 8; background: #07090c; overflow: hidden; }
+.szone-art canvas { width: 100%; height: 100%; display: block; }
+.szone-art::after {
+  content: ''; position: absolute; inset: auto 0 0 0; height: 46%;
+  background: linear-gradient(to bottom, rgba(13, 17, 23, 0), rgba(13, 17, 23, .92));
+}
+.szone-badge {
+  position: absolute; top: 12px; left: 14px; z-index: 2;
+  font-size: 10px; letter-spacing: 2.4px; font-weight: 700;
+  color: #0a0c10; background: var(--amber); padding: 3px 8px; border-radius: 4px;
+}
+.szone-body { padding: 15px 17px 17px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+.szone-name { font-size: 17px; font-weight: 700; letter-spacing: .5px; }
+.szone-name em { font-style: normal; font-size: 11px; color: var(--dim); letter-spacing: 2px; margin-left: 8px; }
+.szone-desc { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.szone-req { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 4px; }
+.req { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8e9aa8; }
+.req i { width: 7px; height: 7px; border-radius: 50%; background: #3b4653; flex: 0 0 auto; }
+.req.ok i { background: var(--green); box-shadow: 0 0 8px rgba(78, 224, 138, .55); }
+.req.bad i { background: var(--red); box-shadow: 0 0 8px rgba(255, 95, 95, .5); }
+.req b { font-family: var(--mono); color: #dde7f1; font-weight: 600; }
+.szone-go { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.szone-go .btn { flex: 1; justify-content: center; }
+.szone-go .sgo-note { font-size: 11px; color: var(--dim); font-family: var(--mono); }
+
+.start-foot {
+  margin-top: 26px; padding-top: 14px; border-top: 1px solid #151d26;
+  display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  color: var(--dim); font-size: 11.5px; letter-spacing: .4px;
+}
+.start-foot kbd { margin: 0 2px; }
+
+@media (max-width: 1024px) {
+  .start-zones { grid-template-columns: 1fr; }
+  .start-screen { padding: 26px 18px; }
+}
+
+/* ---------------- 枪械缩略图（图片 + 数值） ---------------- */
+.gthumb { display: block; width: 100%; height: auto; }
+.gcc-art {
+  background: radial-gradient(120% 100% at 50% 30%, #131a22 0%, #080b0f 78%);
+  border: 1px solid #182230; border-radius: 10px;
+  padding: 8px 10px; margin-bottom: 10px;
+}
+.gcard-art {
+  background: radial-gradient(120% 100% at 50% 20%, #101820 0%, #070a0e 80%);
+  border: 1px solid #16202b; border-radius: 10px;
+  margin: 10px 0 12px; padding: 6px 10px;
+}
+
+.start-stats {
+  display: flex; flex-wrap: wrap; gap: 8px 26px;
+  margin-top: 22px; color: var(--muted); font-size: 12px; letter-spacing: .3px;
+}
+.start-stats b { color: var(--amber); font-family: var(--mono); font-weight: 600; margin-left: 3px; }
+.start-foot { margin-top: auto; }
+
+/* 制造页枪械卡：左侧缩略图 + 数值 */
+.gun-craft-card { align-items: stretch; }
+.gcc-figure { display: flex; flex-direction: column; min-width: 0; }
+.gcc-art {
+  background: radial-gradient(120% 100% at 50% 25%, #121a23 0%, #070a0e 80%);
+  border: 1px solid #17212c; border-radius: 10px;
+  padding: 6px 8px; margin-bottom: 11px;
+  display: flex; justify-content: center;
+}
+.gcc-art .gthumb { max-width: 320px; }
+.gcard-art .gthumb { max-width: 100%; }
+
+/* 枪械卡改四列：缩略图 / 名称说明 / 数值 / 操作 */
+.gun-craft-card { grid-template-columns: 320px minmax(0, 1.1fr) minmax(0, 1.25fr) auto; }
+.gun-craft-card .gcc-art { margin-bottom: 0; width: 100%; }
+.gun-craft-card .gcc-art .gthumb { max-width: 100%; }
+@media (max-width: 1180px) {
+  .gun-craft-card { grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); }
+  .gun-craft-card > div:last-child { grid-column: 1 / -1; flex-direction: row !important; align-items: center !important; justify-content: flex-end; }
+}

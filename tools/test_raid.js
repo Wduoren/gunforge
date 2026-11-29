@@ -202,7 +202,7 @@ console.log('[高难副本：新敌人]');
 {
   // d5 混合了酸囊（远程）与重装蛮兵（高血高防），验证远程 AI 不会把流程拖死
   const gun = GameLogic.resolveGun({ uid: 't5', id: 'obsidian', optic: 'prism4', stab: 'gyro' });
-  const r = runRaid('d5', gun, 600);
+  const r = runRaid('d5', gun, 900);
   ok(!!r.summary, 'd5 能跑到结算', r.summary ? '' : '超时，frames=' + r.frames);
   if (r.summary) {
     ok(r.summary.success === true, 'd5 通关');

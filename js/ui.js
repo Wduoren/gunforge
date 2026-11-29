@@ -213,11 +213,16 @@ var UI = (function () {
       return;
     }
 
-    if (!save.seenHelp && !params.get('nohelp')) {
+    // 开始界面（三大板块入口）：调试参数 / 指定页面时跳过
+    var wantMenu = !params.get('nomenu') && !pageParam && !tabParam;
+
+    if (!save.seenHelp && !wantMenu && !params.get('nohelp')) {
       save.seenHelp = true;
       persist();
       showHelp(true);
     }
+
+    if (wantMenu) showStart();
     if (params.get('settings')) setTimeout(showSettings, 80);
     if (params.get('inv')) setTimeout(showInventory, 80);
     if (params.get('redeem')) setTimeout(function () {
@@ -273,8 +278,32 @@ var UI = (function () {
 
     els.content.addEventListener('click', onContentClick);
 
+    // 开始界面：点板块卡片 / 按钮进入，点左上品牌图标回首页
+    var startHost = $('startScreen');
+    if (startHost && startHost.addEventListener) {
+      startHost.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act="zone"]');
+        if (!b) return;
+        enterZone(b.getAttribute('data-zone'));
+      });
+    }
+    try {
+      var brand = document.querySelector('.brand');
+      if (brand && brand.addEventListener) {
+        brand.style.cursor = 'pointer';
+        brand.setAttribute('title', '回到开始界面');
+        brand.addEventListener('click', function () { Sound.ui(); showStart(); });
+      }
+    } catch (err) { }
+
+    if ($('btnHome')) $('btnHome').addEventListener('click', function () { Sound.ui(); showStart(); });
+
     window.addEventListener('keydown', function (e) {
       if (e.code === 'Escape' && $('modalRoot').children.length) closeModal();
+      if (!startShown) return;
+      if (e.code === 'Digit1') enterZone('combat');
+      if (e.code === 'Digit2') enterZone('forge');
+      if (e.code === 'Digit3') enterZone('assemble');
     });
 
     // 鼠标滚轮切页（无锁定时）
@@ -295,6 +324,7 @@ var UI = (function () {
 
     switch (act) {
       case 'enter': enterDungeon(id); break;
+      case 'zone': enterZone(id); break;
       case 'craftSemi': doCraftSemi(id); break;
       case 'coal': doAddCoal(parseInt(t.getAttribute('data-n'), 10) || 1); break;
       case 'upFurnace': doUpgradeFurnace(); break;
@@ -374,6 +404,186 @@ var UI = (function () {
     if (route === 'craft') els.content.innerHTML = pageCraft();
     else if (route === 'arsenal') els.content.innerHTML = pageArsenal();
     else els.content.innerHTML = pageRaid();
+    paintArts(els.content);
+  }
+
+  /* ---------- 枪械缩略图：engine 画好的 artwork → canvas（图片 + 数值） ---------- */
+
+  function gunArtCanvas(id, optic, stab, muzzle, cls) {
+    return '<canvas class="gthumb ' + (cls || '') + '" width="520" height="350"' +
+      ' data-art="gun" data-gun="' + id + '"' +
+      ' data-optic="' + (optic || '') + '" data-stab="' + (stab || '') + '"' +
+      ' data-muzzle="' + (muzzle || '') + '"></canvas>';
+  }
+
+  function drawFit(cv, art) {
+    var g = cv.getContext('2d');
+    if (!g) return;
+    var W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    var pad = -0.10;
+    var s = Math.min(W * (1 - pad * 2) / art.w, H * (1 - pad * 2) / art.h);
+    var dw = art.w * s, dh = art.h * s;
+    g.drawImage(art.canvas, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  function paintArts(root) {
+    if (!root || !root.querySelectorAll) return;
+    var list;
+    try { list = root.querySelectorAll('canvas[data-art="gun"]'); } catch (e) { return; }
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      var cv = list[i];
+      try {
+        var id = cv.getAttribute('data-gun');
+        var base = DATA.gunMap[id];
+        if (!base || !Engine.buildGunArt) continue;
+        var art = Engine.buildGunArt(base,
+          cv.getAttribute('data-optic') || null,
+          cv.getAttribute('data-stab') || null,
+          cv.getAttribute('data-muzzle') || null);
+        drawFit(cv, art);
+      } catch (err) { }
+    }
+  }
+
+  /* ---------- 开始界面（三大板块） ---------- */
+
+  var startShown = false;
+
+  function zoneData() {
+    var loaded = GameLogic.loadout(save);
+    var semiTotal = DATA.semis.reduce(function (n, s) {
+      return n + GameLogic.count(save.semis, s.id);
+    }, 0);
+    var matTotal = DATA.materials.reduce(function (n, m) {
+      return n + GameLogic.count(save.materials, m.id);
+    }, 0);
+    return [
+      {
+        id: 'combat', badge: 'COMBAT', name: '战斗', en: 'RAID · 突袭副本',
+        desc: '波次防守，每把 3~5 分钟。清空全部波次才结算材料，死了只损失体力。周末开放两档周本。',
+        route: 'raid',
+        go: '进入突袭',
+        reqs: [
+          { ok: save.stamina >= 20, text: '体力 <b>' + save.stamina + '</b> / 20 起' },
+          { ok: !!loaded[0], text: '主手 <b>' + (loaded[0] ? loaded[0].name : '空') + '</b> · 副手 <b>' + (loaded[1] ? loaded[1].name : '空') + '</b>' }
+        ]
+      },
+      {
+        id: 'forge', badge: 'FORGE', name: '熔炼', en: 'SMELT · 熔炉 / 半成品',
+        desc: '给熔炉加煤升温，把原材料烧成半成品。温度要落在目标区间里，烧歪了整炉废掉。',
+        route: 'craft', tab: 'semi',
+        go: '打开熔炉',
+        reqs: [
+          { ok: save.coal >= 1, text: '煤块 <b>' + save.coal + '</b> 块（去煤场刷）' },
+          { ok: semiTotal > 0, text: '半成品 <b>' + semiTotal + '</b> 件 · 原材料 <b>' + matTotal + '</b>' }
+        ]
+      },
+      {
+        id: 'assemble', badge: 'ASSEMBLE', name: '组装枪械', en: 'ASSEMBLY · 制造 / 军械库',
+        desc: '用半成品组装枪械与三槽位配件，在军械库装两把枪、拆旧枪回收材料。',
+        route: 'craft', tab: 'gun',
+        go: '打开制造台',
+        reqs: [
+          { ok: semiTotal >= 5, text: '组装最低档需 <b>5</b> 种半成品（现有 <b>' + semiTotal + '</b> 件）' },
+          { ok: save.guns.length > 0, text: '已有枪械 <b>' + save.guns.length + '</b> 把' }
+        ]
+      }
+    ];
+  }
+
+  function zoneCard(z) {
+    var reqs = z.reqs.map(function (r) {
+      return '<div class="req ' + (r.ok ? 'ok' : 'bad') + '"><i></i><span>' + r.text + '</span></div>';
+    }).join('');
+    return '<div class="szone" data-act="zone" data-zone="' + z.id + '">' +
+      '<div class="szone-art"><span class="szone-badge">' + z.badge + '</span>' +
+      '<canvas width="520" height="320" data-zone-art="' + z.id + '"></canvas></div>' +
+      '<div class="szone-body">' +
+      '<div class="szone-name">' + z.name + '<em>' + z.en + '</em></div>' +
+      '<div class="szone-desc">' + z.desc + '</div>' +
+      '<div class="szone-req">' + reqs + '</div>' +
+      '<div class="szone-go">' +
+      '<button class="btn primary sm" data-act="zone" data-zone="' + z.id + '">' + z.go + '</button>' +
+      '<span class="sgo-note">' + (z.reqs.every(function (r) { return r.ok; }) ? 'READY' : '部分条件未满足') + '</span>' +
+      '</div></div></div>';
+  }
+
+  function paintZones() {
+    var host = $('startScreen');
+    if (!host || !host.querySelectorAll) return;
+    var list;
+    try { list = host.querySelectorAll('canvas[data-zone-art]'); } catch (e) { return; }
+    if (!list) return;
+    for (var i = 0; i < list.length; i++) {
+      try {
+        var kind = list[i].getAttribute('data-zone-art');
+        if (!Engine.zoneArt) continue;
+        var art = Engine.zoneArt(kind);
+        var g = list[i].getContext('2d');
+        if (!g || !art) continue;
+        list[i].width = art.width;
+        list[i].height = art.height;
+        g.drawImage(art, 0, 0);
+      } catch (err) { }
+    }
+  }
+
+  function showStart() {
+    var host = $('startScreen');
+    if (!host) return;
+    var loaded = GameLogic.loadout(save);
+    host.innerHTML =
+      '<div class="start-top">' +
+      '<div class="start-mark">GF</div>' +
+      '<div>' +
+      '<div class="start-title">枪匠 <span>GUNFORGE</span></div>' +
+      '<div class="start-sub">PVE 收集射击 · 刷本 → 熔炼 → 组装 → 换枪变强</div>' +
+      '</div><div class="start-spacer"></div>' +
+      '<div class="start-save">' +
+      '<div>第 <b>' + save.day + '</b> 天 · ' + GameLogic.weekdayName(save) + ' · 体力 <b>' + Math.round(save.stamina) + '</b></div>' +
+      '<div>主手 <b>' + (loaded[0] ? loaded[0].name : '空') + '</b> · 煤块 <b>' + save.coal + '</b> · 熔炉 <b>Lv.' + save.furnace.lvl + '</b></div>' +
+      '</div></div>' +
+      '<div class="start-zones">' + zoneData().map(zoneCard).join('') + '</div>' +
+      '<div class="start-stats">' +
+      '<span>通关 <b>' + (save.stats.clears || 0) + '</b> 次</span>' +
+      '<span>击杀 <b>' + (save.stats.kills || 0) + '</b></span>' +
+      '<span>精英 <b>' + (save.stats.elites || 0) + '</b></span>' +
+      '<span>制造 <b>' + (save.stats.crafts || 0) + '</b></span>' +
+      '<span>拆解 <b>' + (save.stats.salvaged || 0) + '</b></span>' +
+      '<span>天赋 <b>Lv.' + save.talent.lvl + '</b></span>' +
+      '</div>' +
+      '<div class="start-foot">' +
+      '<span>选择板块进入 · <kbd>1</kbd> 战斗 <kbd>2</kbd> 熔炼 <kbd>3</kbd> 组装</span>' +
+      '<span>进度自动保存在本地浏览器 · 顶栏 ↻ 可重置</span>' +
+      '</div>';
+    host.classList.remove('hidden');
+    startShown = true;
+    paintZones();
+  }
+
+  function hideStart() {
+    var host = $('startScreen');
+    if (host) host.classList.add('hidden');
+    startShown = false;
+  }
+
+  function enterZone(id) {
+    var z = null;
+    zoneData().forEach(function (x) { if (x.id === id) z = x; });
+    if (!z) return;
+    route = z.route;
+    if (z.tab) craftTab = z.tab;
+    hideStart();
+    Sound.ui();
+    render();
+    // 第一次进游戏：补一次玩法说明
+    if (!save.seenHelp) {
+      save.seenHelp = true;
+      persist();
+      setTimeout(function () { showHelp(true); }, 120);
+    }
   }
 
   function head(title, sub, hint) {
@@ -541,11 +751,14 @@ var UI = (function () {
       var owned = save.guns.filter(function (x) { return x.id === g.id; }).length;
       var can = GameLogic.canCraftGun(save, g.id);
       return '<div class="gun-craft-card">' +
-        '<div><div class="gcc-head"><div class="gcc-name">' + esc(g.name) + '</div>' +
+        '<div class="gcc-art">' + gunArtCanvas(g.id, null, null, null) + '</div>' +
+        '<div class="gcc-figure"><div class="gcc-head"><div class="gcc-name">' + esc(g.name) + '</div>' +
         '<span class="badge" style="color:' + tierColor(g.tier) + '">T' + g.tier + '</span></div>' +
         '<div class="gcc-desc">' + esc(g.desc) + '</div>' +
-        '<div class="gcc-desc" style="color:#8b96a3">组装后随机出品质：<span style="color:#93a0ad">粗糙 ×0.85</span> / ' +
-        '<span style="color:#dfe7ef">标准 ×1.0</span> / <span style="color:#ffc35a">精制 ×1.22</span></div></div>' +
+        '<div class="gcc-desc" style="color:#8b96a3">组装随机出品质：' +
+        '<span style="color:#93a0ad">粗糙 ×0.85</span> / ' +
+        '<span style="color:#dfe7ef">标准 ×1.0</span> / ' +
+        '<span style="color:#ffc35a">精制 ×1.22</span></div></div>' +
         '<div><div class="crow-cost" style="margin-bottom:9px">' + costChips(g.recipe, 'semis') + '</div>' +
         gunStatGrid(g) + '</div>' +
         '<div style="text-align:right;display:flex;flex-direction:column;gap:8px;align-items:flex-end">' +
@@ -657,6 +870,7 @@ var UI = (function () {
       ' <span class="qbadge" style="color:' + q.color + ';border-color:' + q.color + '55">' + q.name + '</span>' + eqTag + '</div>' +
       '<div class="gcard-desc">' + esc(g.desc) + '</div></div>' +
       '<span class="badge" style="color:' + tc + '">T' + g.tier + ' ' + DATA.rarityName(g.tier) + '</span></div>' +
+      '<div class="gcard-art">' + gunArtCanvas(inst.id, inst.optic, inst.stab, inst.muzzle) + '</div>' +
       '<div class="bars">' +
       bar('伤害', g.dmg * g.pellets / 2.2, Math.round(g.dmg) + (g.pellets > 1 ? '×' + g.pellets : '')) +
       bar('射速', g.rpm / 8, g.rpm, true) +
@@ -1100,7 +1314,9 @@ var UI = (function () {
       '<li><b>稀有度</b>：材料分 5 档。越稀有越难刷，但单件枪的需求量越少。</li>' +
       '<li><b>两把枪</b>：军械库可以同时装备主手和副手，副本里按 <kbd>1</kbd> <kbd>2</kbd> 切换、<kbd>Q</kbd> 快速互换。</li>' +
       '<li><b>品质</b>：每次组装随机出<b>粗糙 ×0.85</b> / <b>标准 ×1.0</b> / <b>精制 ×1.22</b> 三选一，只影响伤害（拆解返还也随品质变）。</li>' +
-      '<li><b>散布</b>：子弹有散布，移动、疾跑、连续开火都会变大，开镜会收束；枪口件专门压散布，稳定件压后坐。</li>' +
+      '<li><b>首页</b>：启动后先进开始界面，<kbd>战斗</kbd> / <kbd>熔炼</kbd> / <kbd>组装枪械</kbd> 三张卡片各带插图和进入要求；随时点顶栏「首页」回来。</li>' +
+      '<li><b>子弹散布</b>：移动、疾跑、连续开火都会变大，开镜会收束；枪口件专门压散布，稳定件压后坐。</li>' +
+      '<li><b>熔炉</b>：半成品要在熔炉里烧，加煤升温、温度落在目标区间才成功，烧歪了整炉废掉；熔炉升级要先通关指定副本。</li>' +
       '<li><b>改装</b>：三槽位——瞄具、稳定件、枪口件，每档稀有度各有一件，装上后枪模会变化。</li>' +
       '<li><b>敌人</b>：普通杂兵之外，还有成群高速的<b>蚀虫</b>、血量厚实的<b>重装蛮兵</b>，以及会站在远处吐酸的<b>酸囊</b>（远程，记得躲）。</li>' +
       '<li><b>精英</b>：第二波起有概率刷出<b>精英</b>（更大、更硬、带一个技能），头顶有名字和血条；看到它起手（预警圈）就该闪开。</li>' +
