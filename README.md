@@ -389,3 +389,5 @@ git config --global credential.helper wincred
 git config --global http.sslBackend schannel
 git config --global http.schannelCheckRevoke false   # 本机访问不了 CRL 时必需
 ```
+
+<!-- publish-check: 用于验证 tools/publish.ps1 的提交+推送链路 -->
