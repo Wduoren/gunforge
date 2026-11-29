@@ -1,10 +1,13 @@
-﻿# 枪匠 GUNFORGE · 原型 v0.11
+# 枪匠 GUNFORGE · 原型 v0.11
 
 PC 单机「枪类 PVE 收集」游戏的**可玩原型**，用来验证核心循环手感：
 
 > 反复刷副本 → 拿原材料 → 做半成品 → 组装 / 改装枪械 → 旧枪拆解回收 → 继续刷
 
 纯前端实现（HTML + Canvas 2D），**不需要联网、不依赖任何库、双击就能玩**。
+
+**在线玩**：https://wduoren.github.io/gunforge/
+**源码仓库**：https://github.com/Wduoren/gunforge
 
 ## v0.11 改了什么
 
@@ -364,3 +367,25 @@ node tools/shot.js "file:///E:/fat%20fish/AIGAME/gunforge/index.html?reset=1&aut
 - 枪模是 Canvas 2D 手绘的「2.5D 视角模型」，不是 3D 资源：换枪 / 换瞄具 / 换制退器都会重新生成一张，
   观感统一但不追求拟真。
 - 移动端没有适配（设计目标是 PC 单机）。
+
+## 发布 / 同步到 GitHub
+
+仓库：https://github.com/Wduoren/gunforge （`main` 分支 = 可玩版本，GitHub Pages 直接托管仓库根目录）
+
+改完代码后，在仓库根目录执行一条命令就能提交并推送：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish.ps1 -Message "v0.12: 改了什么"
+```
+
+- 不带 `-Message` 时会自动用 `update 2026-11-29 12:56` 这种时间戳当提交信息。
+- 推送凭据存在 **Windows 凭据管理器**（`git:https://github.com`），不在仓库里，换机器要重新配置一次。
+- 推送后 GitHub Pages 大约 30~60 秒重新部署，刷新 https://wduoren.github.io/gunforge/ 即可看到新版本。
+
+首次在新机器上配置（只需要一次）：
+
+```powershell
+git config --global credential.helper wincred
+git config --global http.sslBackend schannel
+git config --global http.schannelCheckRevoke false   # 本机访问不了 CRL 时必需
+```
