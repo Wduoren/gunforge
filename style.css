@@ -930,3 +930,22 @@ kbd {
 .armor-card .gcard-art .gthumb { max-width: 320px; }
 .drow-lock { margin-top: 5px; font-size: 11px; color: #ff9a5a; }
 .drow-lock b { color: #ffc35a; font-weight: 600; }
+
+/* ---------------- 更新日志 ---------------- */
+.log-body { max-height: 60vh; overflow-y: auto; padding-right: 8px; }
+.log-item { padding: 14px 0 4px; border-top: 1px solid #1a222c; }
+.log-item:first-child { border-top: 0; padding-top: 2px; }
+.log-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 7px; }
+.log-v {
+  font-family: var(--mono); font-size: 11.5px; color: var(--amber);
+  border: 1px solid #4a3a1c; background: rgba(255, 176, 46, .08);
+  padding: 1px 7px; border-radius: 5px; letter-spacing: .4px;
+}
+.log-item.latest .log-v { color: #0b0f14; background: var(--amber); border-color: var(--amber); font-weight: 600; }
+.log-tag { font-size: 10.5px; color: #7d8a99; border: 1px solid #243040; padding: 1px 6px; border-radius: 4px; }
+.log-title { font-size: 13.5px; color: #e6edf5; font-weight: 650; }
+.log-list { margin: 0; padding-left: 18px; }
+.log-list li { font-size: 12.5px; color: #a9b6c4; line-height: 1.9; }
+.log-list li::marker { color: #4a5768; }
+.start-link { color: var(--amber); cursor: pointer; text-decoration: none; border-bottom: 1px dashed rgba(255,176,46,.45); }
+.start-link:hover { border-bottom-style: solid; }

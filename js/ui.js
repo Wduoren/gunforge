@@ -227,6 +227,7 @@ var UI = (function () {
     if (wantMenu) showStart();
     if (params.get('settings')) setTimeout(showSettings, 80);
     if (params.get('inv')) setTimeout(showInventory, 80);
+    if (params.get('log')) setTimeout(showChangelog, 80);
     if (params.get('redeem')) setTimeout(function () {
       showRedeem(params.get('code') || '', !!params.get('go'));
     }, 80);
@@ -254,6 +255,7 @@ var UI = (function () {
     });
 
     $('btnHelp').addEventListener('click', function () { Sound.ui(); showHelp(false); });
+    $('btnLog').addEventListener('click', function () { Sound.ui(); showChangelog(); });
     $('btnInv').addEventListener('click', function () { Sound.ui(); showInventory(); });
     $('btnCode').addEventListener('click', function () { Sound.ui(); showRedeem(); });
     $('btnSettings').addEventListener('click', function () { Sound.ui(); showSettings(); });
@@ -284,6 +286,8 @@ var UI = (function () {
     var startHost = $('startScreen');
     if (startHost && startHost.addEventListener) {
       startHost.addEventListener('click', function (e) {
+        var lg = e.target.closest('[data-act="log"]');
+        if (lg && lg.getAttribute && lg.getAttribute('data-act') === 'log') { Sound.ui(); showChangelog(); return; }
         var b = e.target.closest('[data-act="zone"]');
         if (!b) return;
         enterZone(b.getAttribute('data-zone'));
@@ -580,7 +584,7 @@ var UI = (function () {
       '</div>' +
       '<div class="start-foot">' +
       '<span>选择板块进入 · <kbd>1</kbd> 战斗 <kbd>2</kbd> 熔炼 <kbd>3</kbd> 组装</span>' +
-      '<span>进度自动保存在本地浏览器 · 顶栏 ↻ 可重置</span>' +
+      '<span>进度自动保存在本地浏览器 · 顶栏 ↻ 可重置 · <a class="start-link" data-act="log">更新日志</a></span>' +
       '</div>';
     host.classList.remove('hidden');
     startShown = true;
@@ -1496,6 +1500,26 @@ var UI = (function () {
       '带 BOSS 标的只能从周本掉。</div>',
       'wide'
     );
+  }
+
+  /* ---------- 更新日志 ---------- */
+  function showChangelog() {
+    var list = DATA.changelog || [];
+    var rows = list.map(function (c, i) {
+      return '<div class="log-item' + (i === 0 ? ' latest' : '') + '">' +
+        '<div class="log-head"><span class="log-v">' + c.v + '</span>' +
+        '<span class="log-tag">' + c.tag + '</span>' +
+        '<b class="log-title">' + esc(c.title) + '</b></div>' +
+        '<ul class="log-list">' + c.items.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>' +
+        '</div>';
+    }).join('');
+
+    openModal(
+      '<h3>更新日志</h3>' +
+      '<p class="m-sub">从新到旧 · 当前版本 ' + (list[0] ? list[0].v : '') + ' · 共 ' + list.length + ' 个版本</p>' +
+      '<div class="m-body log-body">' + rows + '</div>' +
+      '<div class="modal-actions"><button class="btn primary" data-close="1">知道了</button></div>',
+      'wide');
   }
 
   function showHelp(first) {

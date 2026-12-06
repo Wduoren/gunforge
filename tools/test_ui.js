@@ -304,6 +304,18 @@ ok(byId('modalRoot').innerHTML.indexOf('拆解') >= 0, '拆解确认弹窗');
 ok(save.guns.length >= 1, '拆解前枪还在');
 byId('modalRoot').innerHTML = '';
 
+section('更新日志');
+byId('btnLog').dispatch('click');
+const logHtml = byId('modalRoot').innerHTML;
+ok(logHtml.indexOf('更新日志') >= 0, '顶栏「日志」打开更新日志');
+ok(logHtml.indexOf('v0.14') >= 0 && logHtml.indexOf('v0.1') >= 0, '日志里能看到最新与最初版本');
+ok(DATA.changelog.length >= 10, '日志涵盖至少 10 个版本', DATA.changelog.length);
+ok(DATA.changelog.every(c => c.v && c.title && Array.isArray(c.items) && c.items.length > 0), '每条日志都有版本号 / 标题 / 条目');
+const logItems = DATA.changelog.reduce((n, c) => n + c.items.length, 0);
+ok(logItems >= 40, '日志条目足够详细', logItems);
+ok(logHtml.indexOf('log-v') >= 0 && logHtml.indexOf('log-list') >= 0, '日志用版本徽章 + 条目列表渲染');
+byId('modalRoot').innerHTML = '';
+
 section('进副本 / 结算');
 DATA.materials.forEach(m => { save.materials[m.id] = 0; });
 const staBefore = save.stamina;
