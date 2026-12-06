@@ -157,6 +157,7 @@ tryIt('开镜一帧（4 倍棱镜）', () => frame({ ads: true, adsOptic: 'prism
 tryIt('空场景（无敌人无粒子）', () => frame({ enemies: [], particles: [], dmgTexts: [] }));
 tryIt('贴脸敌人', () => frame({ enemies: [{ type: 'boss', x: 6.7, y: 6.5, height: 2.8, fade: 1, flash: 1, frame: 0, sprite: Engine.buildEnemy('boss'), distToCam: .5, dead: false }] }));
 tryIt('酸液弹渲染', () => frame({ shots: [{ x0: 6.5, y0: 6.6, x1: 8.4, y1: 7.2, t: 0.35, dur: 0.8, h: 0.9, dmg: 15, color: '#b6ff6a' }] }));
+tryIt('站在危险区里的警示光环', () => frame({ alarm: 0.9, telegraphs: [{ x: 7.6, y: 6.9, r: 3, t: 0.4, dur: 1.6, color: '#ff5d48', kind: 'ranged' }] }));
 tryIt('新敌人同屏（蚀虫/蛮兵/酸囊）', () => frame({
   enemies: [
     { type: 'swarm', x: 7.2, y: 6.9, height: 0.75, fade: 1, flash: 0, frame: 2, sprite: Engine.buildEnemy('swarm'), distToCam: 2, dead: false },

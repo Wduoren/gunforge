@@ -321,6 +321,21 @@ console.log('[天赋与精英技能]');
     ok(sawTg, '起手时写入地面预警圈');
   }
   ok(DATA.skills && Object.keys(DATA.skills).length >= 5, '技能表至少 5 个', Object.keys(DATA.skills || {}).length);
+
+  // 站进危险区：屏幕警示（st.alarm）要亮起来
+  st.telegraphs = [];
+  st.telegraphs.push({ x: st.player.x, y: st.player.y, r: 3, t: 0.2, dur: 1.6, color: '#ff5d48', kind: 'ranged' });
+  T += 1000 / 60; { const cb = rafCb; rafCb = null; if (cb) cb(T); }
+  ok(st.alarm > 0.5, '站在危险区里会触发屏幕警示', st.alarm && st.alarm.toFixed(2));
+  st.telegraphs = [];
+  T += 1000 / 60; { const cb = rafCb; rafCb = null; if (cb) cb(T); }
+  ok(st.alarm === 0, '离开危险区后警示消失', st.alarm);
+
+  // 施法时间：所有技能的前摇都拉长到 1.3 秒以上，够玩家走出去
+  const charges = Object.keys(DATA.skills).map(k => DATA.skills[k].charge || 0);
+  ok(charges.every(c => c >= 1.3), '所有技能前摇 ≥ 1.3 秒', charges.map(c => c.toFixed(2)).join('/'));
+  const mul = DATA.elite.chanceMulByTier || [];
+  ok(mul.length >= 6 && mul[1] < mul[5], '低档副本精英出现率更低', JSON.stringify(mul));
   ok(DATA.elite.chance > 0 && DATA.elite.hpMul > 1, '精英配置存在');
   ok(DATA.elite.cdMul > 1, '精英技能冷却有倍率', DATA.elite.cdMul);
   ok(DATA.elite.controlOnlyTier >= 1, '低等级副本精英只放控制技', DATA.elite.controlOnlyTier);

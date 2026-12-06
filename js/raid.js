@@ -198,6 +198,7 @@ var Raid = (function () {
       dmgTexts: [],
       shots: [],
       telegraphs: [],
+    alarm: 0,
       slowT: 0, slowMul: 1,
       elites: 0,
       skillLog: [],
@@ -538,6 +539,18 @@ var Raid = (function () {
       g.t += dt;
       if (g.t >= g.dur) st.telegraphs.splice(i, 1);
     }
+    // 玩家是否站在某个危险区里 —— 站在里面时屏幕四周会亮一圈警示
+    var alarm = 0;
+    var p = st.player;
+    for (var k = 0; k < st.telegraphs.length; k++) {
+      var h = st.telegraphs[k];
+      var d = Math.sqrt((p.x - h.x) * (p.x - h.x) + (p.y - h.y) * (p.y - h.y));
+      if (d > h.r + 0.3) continue;
+      var near = 1 - Math.min(1, d / (h.r + 0.3));
+      var prog = Math.min(1, h.t / Math.max(0.01, h.dur));
+      alarm = Math.max(alarm, 0.5 + 0.5 * Math.max(near, prog));
+    }
+    st.alarm = alarm;
   }
 
   function telegraph(x, y, r, dur, color, kind) {
@@ -704,9 +717,12 @@ var Raid = (function () {
     for (var k in mix) { acc += mix[k]; if (r <= acc) { type = k; break; } }
     var pt = findSpawnPoint(11, 27);
     var e = addEnemy(type, pt.x, pt.y);
-    // 精英：第 N 波之后按概率出现，场上数量有限
-    if (st.waveIndex + 1 >= DATA.elite.fromWave &&
-      Math.random() < DATA.elite.chance &&
+    // 精英：第 N 波之后按概率出现，场上数量有限；档位越低越少见
+    var tier0 = (st.d && st.d.tier) || 1;
+    var mul = (DATA.elite.chanceMulByTier || [])[tier0] || 1;
+    var fromW = (DATA.elite.fromWaveByTier || {})[tier0] || DATA.elite.fromWave;
+    if (st.waveIndex + 1 >= fromW &&
+      Math.random() < DATA.elite.chance * mul &&
       eliteCount() < DATA.elite.maxAlive) {
       makeElite(e);
     }
@@ -1498,6 +1514,7 @@ var Raid = (function () {
       enemies: st.enemies,
       shots: st.shots,
       telegraphs: st.telegraphs,
+      alarm: st.alarm || 0,
       particles: st.particles,
       dmgTexts: st.dmgTexts,
       shake: st.shake,

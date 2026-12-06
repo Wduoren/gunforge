@@ -49,7 +49,11 @@ var DATA = {
     controlOnlyTier: 2,// tier <= 2 的低级副本，精英只会放控制技
     controlSkills: ['charge', 'slowfield', 'field', 'quake'],
     rangedSkills: ['spitfan', 'nova', 'beam'],
-    skills: ['charge', 'spitfan', 'slowfield']
+    skills: ['charge', 'spitfan', 'slowfield'],
+    // 按副本档位缩放精英出现概率（index = tier）：越低的副本越少出精英
+    chanceMulByTier: [0, 0.34, 0.50, 0.72, 0.90, 1.05],
+    // 低档副本还要再多等一波才可能出精英
+    fromWaveByTier: { 1: 3, 2: 3, 3: 2, 4: 2, 5: 2 }
   },
 
   /* ---------------- 技能（精英与 Boss 共用） ----------------
@@ -58,34 +62,34 @@ var DATA = {
    */
   skills: {
     nova: {
-      id: 'nova', name: '熔核喷发', kind: 'ranged', cd: 8.5, charge: 0.9,
+      id: 'nova', name: '熔核喷发', kind: 'ranged', cd: 8.5, charge: 1.75,
       dmg: 26, radius: 2.4, count: 5, color: '#ff7a3d', desc: '朝玩家脚下砸一圈熔岩弹'
     },
     quake: {
-      id: 'quake', name: '震地', kind: 'control', cd: 12, charge: 0.7,
+      id: 'quake', name: '震地', kind: 'control', cd: 12, charge: 1.65,
       dmg: 12, radius: 4.6, slowMul: 0.45, slowT: 3.2, knock: 2.4,
       color: '#ffb02e', desc: '震开周围，减速 55%'
     },
     beam: {
-      id: 'beam', name: '裂界射线', kind: 'ranged', cd: 7, charge: 0.8,
+      id: 'beam', name: '裂界射线', kind: 'ranged', cd: 7, charge: 1.55,
       dmg: 24, radius: 1.5, projSpeed: 17, color: '#5ad6c0', desc: '一道高速贯穿射线'
     },
     field: {
-      id: 'field', name: '重力场', kind: 'control', cd: 12.5, charge: 0.6,
+      id: 'field', name: '重力场', kind: 'control', cd: 12.5, charge: 1.5,
       dmg: 6, radius: 5, slowMul: 0.5, slowT: 4, knock: 0,
       color: '#8f7bff', desc: '在玩家附近压出减速力场'
     },
     charge: {
-      id: 'charge', name: '蛮冲', kind: 'control', cd: 9, charge: 0.55,
+      id: 'charge', name: '蛮冲', kind: 'control', cd: 9, charge: 1.35,
       dmg: 18, radius: 1.8, slowMul: 0.7, slowT: 1.6, knock: 3.2,
       color: '#ff8a5c', desc: '蹬地冲过来撞飞玩家'
     },
     spitfan: {
-      id: 'spitfan', name: '酸扇', kind: 'ranged', cd: 6.5, charge: 0.5,
+      id: 'spitfan', name: '酸扇', kind: 'ranged', cd: 6.5, charge: 1.35,
       dmg: 13, radius: 1.6, count: 3, spread: 0.5, color: '#b6ff6a', desc: '扇形吐出三发酸液'
     },
     slowfield: {
-      id: 'slowfield', name: '黏滞域', kind: 'control', cd: 10.5, charge: 0.5,
+      id: 'slowfield', name: '黏滞域', kind: 'control', cd: 10.5, charge: 1.4,
       dmg: 4, radius: 4.2, slowMul: 0.4, slowT: 3, knock: 0,
       color: '#7fd6ff', desc: '脚下漫开的黏滞液，减速 60%'
     }
@@ -722,6 +726,15 @@ DATA.armors.forEach(function (a) { DATA.armorMap[a.id] = a; });
 
 /* 更新日志：从新到旧。v 版本号，tag 归类，items 条目 */
 DATA.changelog = [
+  {
+    v: 'v0.15', tag: '战斗', title: '精英更少、前摇更长、危险区警示',
+    items: [
+      '精英出现率按副本档位缩放：T1 只有约 4.8%（原来是 14%），T5 约 14.7%',
+      'T1~T2 副本的精英还要再多等一波才可能刷出来（第 3 波起）',
+      '所有技能前摇拉长到 1.35~1.75 秒（原来 0.5~0.9 秒），足够走出去',
+      '站在技能危险区里时，脚下会亮起一圈脉冲红光、屏幕边缘泛红，并提示「⚠ 危险区域」'
+    ]
+  },
   {
     v: 'v0.14', tag: '界面', title: '更新日志',
     items: [

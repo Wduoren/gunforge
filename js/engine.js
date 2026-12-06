@@ -1599,6 +1599,9 @@ var Engine = (function () {
     // --- 瞄具叠加
     this.renderScope(scene);
 
+    // --- 站在危险区里：脚下一圈警示光环
+    this.renderAlarm(scene);
+
     // --- 暗角
     if (!scene.ads || !scene.adsOptic) {
       var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
@@ -2184,6 +2187,50 @@ var Engine = (function () {
     }
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  };
+
+  /* 玩家站在技能危险区里：脚下一圈脉冲光环 + 屏幕边缘泛红 + 一行提示。
+     alarm 由 raid.js 每帧算好（0 = 安全，1 = 站在正中间/快落地）。 */
+  Raycaster.prototype.renderAlarm = function (scene) {
+    var a = scene.alarm || 0;
+    if (a <= 0.01) return;
+    var cv = this.canvas, ctx = this.ctx;
+    var W = cv.width, H = cv.height;
+    var t = Date.now() / 1000;
+    var pulse = 0.5 + 0.5 * Math.sin(t * 9);
+    var k = a * (0.72 + 0.28 * pulse);
+
+    // 边缘泛红
+    var vg = ctx.createRadialGradient(W / 2, H * 0.52, Math.min(W, H) * 0.30, W / 2, H * 0.52, Math.max(W, H) * 0.68);
+    vg.addColorStop(0, 'rgba(255,70,60,0)');
+    vg.addColorStop(1, 'rgba(255,58,48,' + (0.26 * k).toFixed(3) + ')');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 脚下一圈光环（第一人称：脚在画面最下方，所以是个压扁的椭圆弧）
+    var cx = W / 2, cy = H * 0.965;
+    var rx = W * 0.315 + pulse * 12, ry = H * 0.118 + pulse * 4;
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,92,78,' + (0.85 * k).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.283);
+    ctx.stroke();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(255,70,58,' + (0.18 * k).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.283);
+    ctx.stroke();
+    ctx.restore();
+
+    // 提示文字
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.45 * k;
+    ctx.fillStyle = '#ff8a7a';
+    ctx.font = '600 ' + Math.round(H * 0.019) + 'px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠ 危险区域', W / 2, H * 0.795);
     ctx.restore();
   };
 
