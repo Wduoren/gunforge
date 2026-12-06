@@ -9,9 +9,26 @@
 
 ---
 
-## 自动发布（可选）
+## 自动发布（当前做法：CDP 专用窗口，不碰你的 Cookie 文件）
 
-仓库里带了一个零依赖脚本 `tools/bili.cjs`，用浏览器 Cookie 走 B 站自己的发布接口：
+日常浏览器的 Cookie 库是独占锁的（Edge 复制不出来、直播姬那份是 AES-GCM 且没有 `Local State` 拿不到密钥），所以改成「开一个专用配置目录的 Edge，你在里面扫码登录一次，脚本在页面里调接口」。
+
+```bash
+node tools/bili-cdp.cjs launch                        # 起专用窗口（.bili-profile，调试端口 9333）
+node tools/bili-cdp.cjs status                        # 看是否已登录
+node tools/bili-post.cjs --file post.txt --yes        # 发一条（已登录后直接发）
+node tools/bili-cdp.cjs close                         # 关窗口（登录态留在 .bili-profile 里，下次开回来还登着）
+```
+
+- 登录态存在 `gunforge/.bili-profile/`（已进 `.gitignore`），Cookie **不会**离开浏览器，也不会写进仓库或聊天记录。
+- 接口：`POST https://api.bilibili.com/x/dynamic/feed/create/dyn?csrf=<bili_jct>`，正文 `application/json`、body 为 `{"dyn_req": {...}}`。
+  - 之前踩过的坑：用 `application/x-www-form-urlencoded` 塞 `dyn_req=...` 会返回 `code=-400 请求错误`，必须走 JSON。
+- 删除：`node tools/bili.cjs delete <dyn_id_str> --yes`（走 cookie 文件那条路，或直接在动态右上角「…」→ 删除）。
+
+<details>
+<summary>备选方案：手工给 Cookie</summary>
+
+仓库里还留着零依赖脚本 `tools/bili.cjs`，用浏览器 Cookie 走同一套接口：
 
 ```bash
 node tools/bili.cjs whoami                        # 只检查登录态，不发文
@@ -21,29 +38,10 @@ node tools/bili.cjs post --file post.txt --yes     # 从文件读文案
 node tools/bili.cjs delete <dyn_id_str> --yes      # 删一条动态
 ```
 
-**凭据怎么给**（推荐让脚本自己读文件，别贴在聊天里）：
+凭据写在 `gunforge/tools/.bili-cookie.json`（`SESSDATA` / `bili_jct` / `DedeUserID`，已进 `.gitignore`）。Cookie 等价于账号登录态，最稳的是用小号，用完就在 B 站「退出所有设备」。
+</details>
 
-1. 浏览器登录 B 站 → F12 → Application/存储 → Cookies → `https://www.bilibili.com`
-2. 复制三个值：`SESSDATA`、`bili_jct`、`DedeUserID`
-3. 在 `gunforge/tools/` 下新建 `.bili-cookie.json`：
-
-```json
-{
-  "SESSDATA": "粘贴",
-  "bili_jct": "粘贴",
-  "DedeUserID": "粘贴（纯数字）"
-}
-```
-
-4. 跑 `node tools/bili.cjs whoami`，输出「已登录：你的昵称」就通了。
-
-这个文件已写进 `.gitignore`（`tools/.bili-cookie.json`），不会被提交，也不会进分发包。
-
-**风险提示**：
-
-- Cookie 等价于账号登录态，拿到的人能发动态、评论、私信。**最稳的是用一个小号**，或者用完就把 `.bili-cookie.json` 删掉、在 B 站「退出所有设备」让旧 Cookie 失效。
-- 脚本走的是网页接口，触发风控时会返回错误码（常见 `-352` 风控校验、`-101` 未登录）。遇到就隔一段时间再试，别连着刷。
-- 目前只支持**纯文本动态**；带图需要先调图片上传接口，等真正需要再说。
+**风险提示**：脚本走网页接口，触发风控会返回 `-352`（风控校验）或 `-101`（未登录），隔一阵再试；目前只支持**纯文本动态**。
 
 ---
 
@@ -51,20 +49,29 @@ node tools/bili.cjs delete <dyn_id_str> --yes      # 删一条动态
 
 | 项目 | 值 |
 | --- | --- |
-| 已累计小更新 | **3 / 3**（v0.13、v0.14、v0.15） |
-| 下一次该发 | **现在**（待发草稿 #1） |
-| 上次发布 | 无（这会是第一条） |
+| 已累计小更新 | **0 / 3**（v0.13~v0.15 已发出去，重新计数） |
+| 下一次该发 | v0.18 时（v0.16 起 +3） |
+| 上次发布 | 2026-12-06 · 草稿 #1 · [1278583176777695241](https://t.bilibili.com/1278583176777695241) |
 
 ---
 
-## 待发草稿 #1 · 覆盖 v0.13 → v0.15
+## 待发草稿（暂无）
 
-**建议配图**（3 张，按顺序）：
-1. `.shots/v13_armor.png` — 护甲制造页（15 件、5 档分组）
-2. `.shots/alarm2.png` — 站在危险区里脚下的红色警示光环
-3. `.shots/st_final.png` — 开始界面三张板块卡片
+下一条动态等累计到 3 次新版（v0.18 左右）我再写。**草稿 #1 已于 2026-12-06 发出**，正文见下方「发布记录」。
 
-**文案**（可直接粘贴，约 300 字）：
+---
+
+## 发布记录
+
+| # | 日期 | 覆盖版本 | 链接 |
+| --- | --- | --- | --- |
+| 1 | 2026-12-06 12:35 | v0.13 护甲/蓝图/解锁链 · v0.14 更新日志 · v0.15 精英与危险区 | [1278583176777695241](https://t.bilibili.com/1278583176777695241) |
+
+<details>
+<summary>草稿 #1 原文（已发布，留档）</summary>
+
+配图：`gunforge/.shots/v13_armor.png`（护甲制造页）、`.shots/alarm2.png`（危险区光环）、`.shots/st_final.png`（开始界面）
+（已导出到 `dist/bili-01/`）
 
 ```
 【枪匠 GUNFORGE】又攒了三轮更新 🎯
@@ -86,18 +93,13 @@ https://wduoren.github.io/gunforge/
 #独立游戏# #FPS# #游戏开发# #枪械# #开源游戏#
 ```
 
-**发布检查清单**：
+</details>
+
+**发布检查清单**（下次照做）：
 - [ ] 链接可访问（`Invoke-WebRequest https://wduoren.github.io/gunforge/` 返回 200）
 - [ ] 配图不含调试信息（`?rects=1` 那类截屏不要用）
 - [ ] 文案里的版本号与实际线上版本一致（线上 `index.html` 的 `brand-sub`）
-
----
-
-## 发布记录
-
-| # | 日期 | 覆盖版本 | 文案摘要 | 链接 |
-| --- | --- | --- | --- | --- |
-| — | — | — | 还没有发过 | — |
+- [ ] 发完把链接填进上面的记录表、状态表计数清零
 
 ---
 

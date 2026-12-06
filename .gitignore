@@ -17,3 +17,6 @@ dist/
 tools/.bili-cookie.json
 .bili/
 post.txt
+# B 站自动发布用的浏览器配置目录（含登录态，绝不提交）
+.bili-profile/
+.tmp-*.cjs
