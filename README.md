@@ -9,6 +9,7 @@ PC 单机「枪类 PVE 收集」游戏的**可玩原型**，用来验证核心�
 **在线玩**：https://wduoren.github.io/gunforge/
 **源码仓库**：https://github.com/Wduoren/gunforge
 **更新日志**：游戏内顶栏「日志」按钮，或直接看 [CHANGELOG.md](CHANGELOG.md)
+**B 站动态**：每 3 次小更新发一条，草稿与计数见 [BILIBILI.md](BILIBILI.md)
 
 ## v0.15 改了什么（第十轮试玩反馈）
 
