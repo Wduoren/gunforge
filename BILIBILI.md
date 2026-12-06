@@ -9,6 +9,44 @@
 
 ---
 
+## 自动发布（可选）
+
+仓库里带了一个零依赖脚本 `tools/bili.cjs`，用浏览器 Cookie 走 B 站自己的发布接口：
+
+```bash
+node tools/bili.cjs whoami                        # 只检查登录态，不发文
+node tools/bili.cjs post "文案"                    # 预览（默认不发）
+node tools/bili.cjs post "文案" --yes              # 真的发出去
+node tools/bili.cjs post --file post.txt --yes     # 从文件读文案
+node tools/bili.cjs delete <dyn_id_str> --yes      # 删一条动态
+```
+
+**凭据怎么给**（推荐让脚本自己读文件，别贴在聊天里）：
+
+1. 浏览器登录 B 站 → F12 → Application/存储 → Cookies → `https://www.bilibili.com`
+2. 复制三个值：`SESSDATA`、`bili_jct`、`DedeUserID`
+3. 在 `gunforge/tools/` 下新建 `.bili-cookie.json`：
+
+```json
+{
+  "SESSDATA": "粘贴",
+  "bili_jct": "粘贴",
+  "DedeUserID": "粘贴（纯数字）"
+}
+```
+
+4. 跑 `node tools/bili.cjs whoami`，输出「已登录：你的昵称」就通了。
+
+这个文件已写进 `.gitignore`（`tools/.bili-cookie.json`），不会被提交，也不会进分发包。
+
+**风险提示**：
+
+- Cookie 等价于账号登录态，拿到的人能发动态、评论、私信。**最稳的是用一个小号**，或者用完就把 `.bili-cookie.json` 删掉、在 B 站「退出所有设备」让旧 Cookie 失效。
+- 脚本走的是网页接口，触发风控时会返回错误码（常见 `-352` 风控校验、`-101` 未登录）。遇到就隔一段时间再试，别连着刷。
+- 目前只支持**纯文本动态**；带图需要先调图片上传接口，等真正需要再说。
+
+---
+
 ## 状态
 
 | 项目 | 值 |

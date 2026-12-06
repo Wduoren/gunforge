@@ -12,3 +12,8 @@ desktop.ini
 
 # 打包产物（发布时单独下载，不进仓库）
 dist/
+
+# B 站登录凭据（绝对不要提交）
+tools/.bili-cookie.json
+.bili/
+post.txt
