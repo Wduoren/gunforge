@@ -157,7 +157,14 @@ var DATA = {
     { id: 'heatex', name: '热交换管', tier: 2, char: '换', desc: '一圈圈盘起来的细管，散热效率顶得上三片鳍片。', cost: { zinc: 4, charcoal: 2, copper: 2 } },
     { id: 'ceramicliner', name: '陶瓷内衬', tier: 3, char: '瓷', desc: '贴在内壁上的一层白瓷，连打不烫手。', cost: { ceramic: 3, chrome: 3, steel: 2 } },
     { id: 'carbonbody', name: '碳纤维机匣', tier: 4, char: '纤', desc: '整块织出来的机匣，比钢的轻一半。', cost: { carbon: 4, coolant: 2, polymer: 2 } },
-    { id: 'plasmaring', name: '等离子导流环', tier: 5, char: '环', desc: '把等离子束箍在轴线上，炮口不再炸毛。', cost: { plasma: 3, iridium: 2, crystal: 2 } }
+    { id: 'plasmaring', name: '等离子导流环', tier: 5, char: '环', desc: '把等离子束箍在轴线上，炮口不再炸毛。', cost: { plasma: 3, iridium: 2, crystal: 2 } },
+
+    /* 护甲专用半成品：每档一个，做护甲/鞋子都要它 */
+    { id: 'plate', name: '冲压护板', tier: 1, char: '板', desc: '剪成弧形的薄铁板，边缘毛刺还没磨。', cost: { scrap: 5, lead: 2 } },
+    { id: 'padding', name: '缓冲衬垫', tier: 2, char: '垫', desc: '铜丝缠出来的软垫，能吃掉一点冲击。', cost: { copper: 4, nitre: 2 } },
+    { id: 'weave', name: '陶瓷织层', tier: 3, char: '织', desc: '把陶瓷胚碾成粉、编进布里的夹层。', cost: { ceramic: 3, alum: 3 } },
+    { id: 'damper', name: '阻尼夹层', tier: 4, char: '阻', desc: '高聚物灌进蜂窝格，晃起来像块果冻。', cost: { polymer: 4, coolant: 3 } },
+    { id: 'shellframe', name: '复合骨架', tier: 5, char: '骨', desc: '铱丝编的骨架，套上凝胶就是一副好甲。', cost: { titanium: 3, crystal: 2 } }
   ],
 
   /* ---------------- 枪械 ---------------- */
@@ -329,6 +336,95 @@ var DATA = {
       desc: '线圈在管内把弹头扶正，散布小到几乎看不出来。',
       cost: { coil: 1, floatrail: 1 }, matCost: { crystal: 3 },
       spreadMul: 0.5, recoilMul: 0.88
+    }
+  ],
+
+  /* ---------------- 护甲与鞋：5 档 ×（2 件护甲 + 1 双鞋） ----------------
+   * dr   = 受到伤害的减伤比例（0~1 的小数，取百分比显示）
+   * ctrl = 控制效果（减速 / 击退）减免比例
+   * spd  = 移动速度加成（鞋专用）
+   * 都靠半成品组装，随机品质（品质再乘一层）
+   */
+  armors: [
+    /* T1 */
+    {
+      id: 'guard1', name: '拼装护胸', tier: 1, slot: 'body',
+      desc: '两块剪弯的铁皮加一圈皮带，挡得住爬行体的爪子。',
+      dr: 0.06, ctrl: 0.03, recipe: { plate: 2, rivet: 1, padding: 1 }
+    },
+    {
+      id: 'ward1', name: '皮衬护身', tier: 1, slot: 'body',
+      desc: '油浸过的厚皮衬里，被黏住时能挣得快一点。',
+      dr: 0.04, ctrl: 0.09, recipe: { rivet: 2, padding: 2 }
+    },
+    {
+      id: 'boot1', name: '防滑工靴', tier: 1, slot: 'boots',
+      desc: '踩在油污水沟里也不打滑，跑起来省点力。',
+      dr: 0.02, ctrl: 0.02, spd: 0.03, recipe: { plate: 1, rivet: 1 }
+    },
+    /* T2 */
+    {
+      id: 'guard2', name: '铆接胸甲', tier: 2, slot: 'body',
+      desc: '铜铆钉一路打到底，硬得像块锅盖。',
+      dr: 0.10, ctrl: 0.04, recipe: { plate: 2, heatex: 1, padding: 2, rivet: 1 }
+    },
+    {
+      id: 'ward2', name: '绝缘护服', tier: 2, slot: 'body',
+      desc: '硝石粉尘里滚出来的衣服，最不怕被电被粘。',
+      dr: 0.06, ctrl: 0.14, recipe: { padding: 3, heatex: 2, rivet: 1 }
+    },
+    {
+      id: 'boot2', name: '缓冲战靴', tier: 2, slot: 'boots',
+      desc: '鞋跟里塞了一层铜丝垫，落地不震腿。',
+      dr: 0.03, ctrl: 0.03, spd: 0.05, recipe: { padding: 2, plate: 1, heatex: 1 }
+    },
+    /* T3 */
+    {
+      id: 'guard3', name: '陶瓷插板甲', tier: 3, slot: 'body',
+      desc: '胸口插一片烧硬的瓷，专门用来接酸囊的黏液。',
+      dr: 0.15, ctrl: 0.06, recipe: { weave: 2, ceramicliner: 1, plate: 2, padding: 1 }
+    },
+    {
+      id: 'ward3', name: '抗蚀兜帽服', tier: 3, slot: 'body',
+      desc: '整件罩住头颈，黏滞域里也能挪得动。',
+      dr: 0.09, ctrl: 0.20, recipe: { weave: 3, padding: 2, ceramicliner: 1 }
+    },
+    {
+      id: 'boot3', name: '铰接靴', tier: 3, slot: 'boots',
+      desc: '踝部做了铰接，能一路小跑着换位。',
+      dr: 0.04, ctrl: 0.05, spd: 0.07, recipe: { weave: 1, padding: 2, plate: 1 }
+    },
+    /* T4 */
+    {
+      id: 'guard4', name: '复合装甲', tier: 4, slot: 'body',
+      desc: '碳壳 + 阻尼层，重装蛮兵推一下只退半步。',
+      dr: 0.21, ctrl: 0.08, recipe: { damper: 2, carbonbody: 1, weave: 2, padding: 2 }
+    },
+    {
+      id: 'ward4', name: '阻尼套装', tier: 4, slot: 'body',
+      desc: '全身裹进阻尼夹层，被震地扫到也能立刻起身。',
+      dr: 0.12, ctrl: 0.27, recipe: { damper: 3, padding: 2, carbonbody: 1 }
+    },
+    {
+      id: 'boot4', name: '磁稳靴', tier: 4, slot: 'boots',
+      desc: '鞋底吊着一圈小磁铁，踩得稳、挪得快。',
+      dr: 0.05, ctrl: 0.06, spd: 0.09, recipe: { damper: 2, carbonbody: 1, weave: 1 }
+    },
+    /* T5 */
+    {
+      id: 'guard5', name: '铱壳重甲', tier: 5, slot: 'body',
+      desc: '整块铱合金敲出来的壳，站着挨一发也只是闷响。',
+      dr: 0.28, ctrl: 0.10, recipe: { shellframe: 3, damper: 2, plasmaring: 1, weave: 2 }
+    },
+    {
+      id: 'ward5', name: '相位护盾服', tier: 5, slot: 'body',
+      desc: '晶体织进衣料里，控制效果到身上就被削掉大半。',
+      dr: 0.16, ctrl: 0.36, recipe: { shellframe: 2, damper: 2, plasmaring: 1, padding: 3 }
+    },
+    {
+      id: 'boot5', name: '裂谷行者', tier: 5, slot: 'boots',
+      desc: '踩着它在裂谷边缘跑，跟上平地没区别。',
+      dr: 0.06, ctrl: 0.08, spd: 0.12, recipe: { shellframe: 1, plasmaring: 1, damper: 2 }
     }
   ],
 
@@ -556,6 +652,32 @@ DATA.semis.forEach(function (s) {
 });
 
 DATA.slots = ['optic', 'stab', 'muzzle'];
+DATA.armorSlots = ['body', 'boots'];
+DATA.armorSlotName = function (slot) { return slot === 'boots' ? '鞋' : '护甲'; };
+
+/* ---------------- 副本解锁链 ----------------
+ * 日常副本：要通关所有「更低档」的日常副本（含同档的进阶本）才解锁；
+ * 周本同理，另外还得先通关更低一档的周本。
+ * 煤场不受限（否则前期拿不到煤会卡死熔炉）。
+ */
+DATA.dungeons.forEach(function (d) { d.req = []; });
+DATA.dungeons.forEach(function (d) {
+  if (d.fuel) return;
+  var req = [];
+  DATA.dungeons.forEach(function (o) {
+    if (o.id === d.id || o.fuel || o.boss) return;
+    if (o.tier < d.tier) { req.push(o.id); return; }
+    // 进阶本（d1b）要先通关同档的基础本（d1）
+    if (o.tier === d.tier && d.id.charAt(d.id.length - 1) === 'b' &&
+      !(o.id.charAt(o.id.length - 1) === 'b')) req.push(o.id);
+  });
+  if (d.boss) {
+    DATA.dungeons.forEach(function (o) {
+      if (o.boss && o.tier < d.tier) req.push(o.id);
+    });
+  }
+  d.req = req;
+});
 
 /* ---------------- 兑换码 ----------------
  * 一律不区分大小写、忽略空格与连字符。
@@ -563,14 +685,18 @@ DATA.slots = ['optic', 'stab', 'muzzle'];
 DATA.codes = [
   {
     code: 'GUNFORGE',
-    name: '测试礼包',
+    name: '全解锁礼包',
     repeat: true,
-    desc: '解锁全部枪械，每种材料 / 半成品 / 配件 / 煤块各 +100',
-    mats: 100,     // 每种原材料 +N
-    semis: 100,    // 每种半成品 +N
-    atts: 100,     // 每种配件 +N
-    coal: 100,     // 煤块 +N
-    unlockGuns: true
+    desc: '解锁全部副本与蓝图，并直接拥有所有枪械 / 护甲 / 配件，材料与煤块拉满（测试用）',
+    all: true,
+    mats: 999,
+    semis: 999,
+    atts: 5,
+    coal: 999,
+    unlockGuns: true,
+    unlockArmors: true,
+    unlockDungeons: true,
+    maxFurnace: true
   },
   {
     code: 'COALMAN',
@@ -583,11 +709,16 @@ DATA.codes = [
     code: 'FIRSTLIGHT',
     name: '首发礼包',
     repeat: false,
-    desc: '只能兑一次：解锁全部枪械 + 煤块 50',
+    desc: '只能兑一次：解锁全部枪械与护甲 + 煤块 50',
     coal: 50,
-    unlockGuns: true
+    unlockGuns: true,
+    unlockArmors: true
   }
 ];
+
+/* 护甲索引 */
+DATA.armorMap = {};
+DATA.armors.forEach(function (a) { DATA.armorMap[a.id] = a; });
 
 /* 归一化：大写、去掉空格和 - _ ，方便玩家怎么打都认 */
 DATA.normCode = function (raw) {

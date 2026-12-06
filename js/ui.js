@@ -140,11 +140,13 @@ var UI = (function () {
     if (params.get('furnace')) {
       save.furnace.lvl = Math.max(1, Math.min(DATA.furnace.maxLevel, parseInt(params.get('furnace'), 10) || 1));
     }
+    // 调试：?grant=1 静默兑一次全解锁礼包（截图 / 试玩用）
+    if (params.get('grant')) GameLogic.redeemCode(save, 'GUNFORGE');
     // 调试：直接落到某个页面 / 制造标签
     var pageParam = params.get('page');
     if (pageParam === 'craft' || pageParam === 'arsenal' || pageParam === 'raid') route = pageParam;
     var tabParam = params.get('tab');
-    if (tabParam === 'semi' || tabParam === 'gun' || tabParam === 'att') craftTab = tabParam;
+    if (tabParam === 'semi' || tabParam === 'gun' || tabParam === 'armor' || tabParam === 'att') craftTab = tabParam;
     persist();
 
     els.topDay = $('topDay');
@@ -329,6 +331,10 @@ var UI = (function () {
       case 'coal': doAddCoal(parseInt(t.getAttribute('data-n'), 10) || 1); break;
       case 'upFurnace': doUpgradeFurnace(); break;
       case 'craftGun': doCraftGun(id); break;
+      case 'craftArmor': doCraftArmor(id); break;
+      case 'wear': doWearArmor(uid); break;
+      case 'takeOff': doTakeOffArmor(slot); break;
+      case 'salvageArmor': askSalvageArmor(uid); break;
       case 'craftAtt': doCraftAtt(id); break;
       case 'craftTab': craftTab = id; render(); break;
       case 'equip': doEquip(uid, slot === '1' ? 1 : 0); break;
@@ -416,34 +422,51 @@ var UI = (function () {
       ' data-muzzle="' + (muzzle || '') + '"></canvas>';
   }
 
-  function drawFit(cv, art) {
+  function drawFit(cv, art, pad) {
     var g = cv.getContext('2d');
     if (!g) return;
     var W = cv.width, H = cv.height;
     g.clearRect(0, 0, W, H);
-    var pad = -0.10;
+    if (typeof pad !== 'number') pad = -0.10;
     var s = Math.min(W * (1 - pad * 2) / art.w, H * (1 - pad * 2) / art.h);
     var dw = art.w * s, dh = art.h * s;
     g.drawImage(art.canvas, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
 
+  function armorArtCanvas(a) {
+    return '<canvas class="gthumb" width="520" height="350" data-art="armor"' +
+      ' data-armor="' + a.id + '"></canvas>';
+  }
+
   function paintArts(root) {
     if (!root || !root.querySelectorAll) return;
     var list;
-    try { list = root.querySelectorAll('canvas[data-art="gun"]'); } catch (e) { return; }
-    if (!list || !list.length) return;
-    for (var i = 0; i < list.length; i++) {
-      var cv = list[i];
+    try { list = root.querySelectorAll('canvas[data-art="gun"]'); } catch (e) { list = null; }
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++) {
+        var cv = list[i];
+        try {
+          var id = cv.getAttribute('data-gun');
+          var base = DATA.gunMap[id];
+          if (!base || !Engine.buildGunArt) continue;
+          var art = Engine.buildGunArt(base,
+            cv.getAttribute('data-optic') || null,
+            cv.getAttribute('data-stab') || null,
+            cv.getAttribute('data-muzzle') || null);
+          drawFit(cv, art);
+        } catch (err) { }
+      }
+    }
+    var armors;
+    try { armors = root.querySelectorAll('canvas[data-art="armor"]'); } catch (e) { armors = null; }
+    if (!armors || !armors.length) return;
+    for (var j = 0; j < armors.length; j++) {
       try {
-        var id = cv.getAttribute('data-gun');
-        var base = DATA.gunMap[id];
-        if (!base || !Engine.buildGunArt) continue;
-        var art = Engine.buildGunArt(base,
-          cv.getAttribute('data-optic') || null,
-          cv.getAttribute('data-stab') || null,
-          cv.getAttribute('data-muzzle') || null);
-        drawFit(cv, art);
-      } catch (err) { }
+        var aid = armors[j].getAttribute('data-armor');
+        var abase = DATA.armorMap[aid];
+        if (!abase || !Engine.buildArmorArt) continue;
+        drawFit(armors[j], { canvas: Engine.buildArmorArt(abase), w: 520, h: 350 }, 0.12);
+      } catch (err2) { }
     }
   }
 
@@ -482,12 +505,13 @@ var UI = (function () {
       },
       {
         id: 'assemble', badge: 'ASSEMBLE', name: '组装枪械', en: 'ASSEMBLY · 制造 / 军械库',
-        desc: '用半成品组装枪械与三槽位配件，在军械库装两把枪、拆旧枪回收材料。',
+        desc: '用半成品组装枪械、护甲与三槽位配件，在军械库装两把枪、穿护甲，拆旧件回收材料。',
         route: 'craft', tab: 'gun',
         go: '打开制造台',
         reqs: [
           { ok: semiTotal >= 5, text: '组装最低档需 <b>5</b> 种半成品（现有 <b>' + semiTotal + '</b> 件）' },
-          { ok: save.guns.length > 0, text: '已有枪械 <b>' + save.guns.length + '</b> 把' }
+          { ok: save.guns.length > 0, text: '已有枪械 <b>' + save.guns.length + '</b> 把' },
+          { ok: save.armors.length > 0, text: '已有护甲 <b>' + save.armors.length + '</b> 件' }
         ]
       }
     ];
@@ -647,6 +671,7 @@ var UI = (function () {
 
   function dungeonRow(d) {
     var chk = GameLogic.canEnter(save, d.id);
+    var locked = chk.locked;
     var tc = tierColor(d.tier);
     var mats = d.fuel
       ? '<span class="chip"><i class="sq" style="background:#c9a15c"></i>' +
@@ -662,6 +687,16 @@ var UI = (function () {
     var meta = '体力 <b>' + d.stamina + '</b> · ' + esc(d.time) + ' · <b>' + d.waves.length + '</b> 波' +
       (d.boss ? ' · BOSS <b>' + esc((DATA.enemies[d.bossType] || {}).name || '巨像') + '</b>' : '');
 
+    // 未解锁时把「差哪几个副本」直接写在行里，别让人猜
+    var lockNote = '';
+    if (locked) {
+      var miss = GameLogic.missingReqs(save, d.id);
+      lockNote = '<div class="drow-lock">需先通关：' +
+        miss.slice(0, 3).map(function (id) {
+          return '<b>' + esc(DATA.dungeonMap[id].name) + '</b>';
+        }).join('、') + (miss.length > 3 ? ' 等 ' + miss.length + ' 个' : '') + '</div>';
+    }
+
     return '<div class="drow' + (chk.ok ? '' : ' locked') + (d.boss ? ' boss' : '') +
       '" style="--tier:' + tc + '" title="' + esc(chk.ok ? d.desc : chk.reason) + '">' +
       '<span class="drow-tier" style="color:' + tc + '">T' + d.tier + '</span>' +
@@ -669,11 +704,11 @@ var UI = (function () {
       '<em>' + d.code + '</em>' +
       (/b$/.test(d.id) ? ' <span class="badge" style="color:#8ad6ff">进阶</span>' : '') +
       (d.boss ? ' <span class="badge" style="color:#ff8f9b">周本</span>' : '') + '</div>' +
-      '<div class="drow-desc">' + esc(d.desc) + '</div></div>' +
+      '<div class="drow-desc">' + esc(d.desc) + '</div>' + lockNote + '</div>' +
       '<div class="drow-mats">' + mats + '</div>' +
       '<div class="drow-meta">' + meta + '</div>' +
       '<button class="btn ' + (chk.ok ? 'primary' : '') + ' sm" data-act="enter" data-id="' + d.id + '"' +
-      (chk.ok ? '' : ' disabled') + '>' + (chk.ok ? '进入' : '未开放') + '</button>' +
+      (chk.ok ? '' : ' disabled') + '>' + (chk.ok ? '进入' : (locked ? '未解锁' : '未开放')) + '</button>' +
       '</div>';
   }
 
@@ -684,14 +719,17 @@ var UI = (function () {
     var tabs = [
       { k: 'semi', n: '半成品' },
       { k: 'gun', n: '枪械' },
+      { k: 'armor', n: '护甲' },
       { k: 'att', n: '配件' }
     ].map(function (t) {
       return '<button data-act="craftTab" data-id="' + t.k + '" class="' + (craftTab === t.k ? 'on' : '') + '">' + t.n + '</button>';
     }).join('');
 
-    var body = craftTab === 'gun' ? craftGuns() : craftTab === 'att' ? craftAtts() : craftSemis();
+    var body = craftTab === 'gun' ? craftGuns()
+      : craftTab === 'armor' ? craftArmors()
+        : craftTab === 'att' ? craftAtts() : craftSemis();
 
-    return head('制造台', '原材料 → 半成品 → 枪械 / 配件', '半成品库存 <b style="font-family:var(--mono)">' + countSemiTotal() + '</b>') +
+    return head('制造台', '原材料 → 半成品 → 枪械 / 护甲 / 配件', '半成品库存 <b style="font-family:var(--mono)">' + countSemiTotal() + '</b>') +
       '<div class="tabs">' + tabs + '</div>' + body;
   }
 
@@ -746,11 +784,20 @@ var UI = (function () {
       '</div>';
   }
 
+  /* 蓝图没解锁时，配方一律打码：只告诉你「还差几种半成品」 */
+  function blueprintBox(recipe, placeholder) {
+    if (GameLogic.blueprintOpen(save, recipe)) return null;
+    var miss = GameLogic.recipeUnknown(save, recipe);
+    return '<div class="bp-locked"><b>蓝图未解锁</b><span>还差 ' + miss.length +
+      ' 种半成品没碰过 · ' + (placeholder || '先刷到配方里的半成品才知道怎么做') + '</span></div>';
+  }
+
   function craftGuns() {
     function card(g) {
       var owned = save.guns.filter(function (x) { return x.id === g.id; }).length;
       var can = GameLogic.canCraftGun(save, g.id);
-      return '<div class="gun-craft-card">' +
+      var bp = blueprintBox(g.recipe);
+      return '<div class="gun-craft-card' + (bp ? ' locked' : '') + '">' +
         '<div class="gcc-art">' + gunArtCanvas(g.id, null, null, null) + '</div>' +
         '<div class="gcc-figure"><div class="gcc-head"><div class="gcc-name">' + esc(g.name) + '</div>' +
         '<span class="badge" style="color:' + tierColor(g.tier) + '">T' + g.tier + '</span></div>' +
@@ -759,15 +806,50 @@ var UI = (function () {
         '<span style="color:#93a0ad">粗糙 ×0.85</span> / ' +
         '<span style="color:#dfe7ef">标准 ×1.0</span> / ' +
         '<span style="color:#ffc35a">精制 ×1.22</span></div></div>' +
-        '<div><div class="crow-cost" style="margin-bottom:9px">' + costChips(g.recipe, 'semis') + '</div>' +
+        '<div>' + (bp || ('<div class="crow-cost" style="margin-bottom:9px">' + costChips(g.recipe, 'semis') + '</div>')) +
         gunStatGrid(g) + '</div>' +
         '<div style="text-align:right;display:flex;flex-direction:column;gap:8px;align-items:flex-end">' +
         '<div class="owned">已有 <b>' + owned + '</b></div>' +
         '<button class="btn ' + (can ? 'primary' : '') + '" data-act="craftGun" data-id="' + g.id + '"' +
-        (can ? '' : ' disabled') + '>组装</button>' +
+        (can ? '' : ' disabled') + '>' + (bp ? '蓝图未解锁' : '组装') + '</button>' +
         '</div></div>';
     }
     return byTier(DATA.guns, card, 'craft-list gunlist');
+  }
+
+  /* ---------- 护甲：和枪一样用半成品组装，随机品质 ---------- */
+  function armorStatGrid(a) {
+    return '<div class="statgrid">' +
+      '<div class="stat"><span>减伤</span><b>' + Math.round(a.dr * 100) + '%</b></div>' +
+      '<div class="stat"><span>抗控</span><b>' + Math.round(a.ctrl * 100) + '%</b></div>' +
+      '<div class="stat"><span>移速</span><b>' + (a.spd ? '+' + Math.round(a.spd * 100) + '%' : '—') + '</b></div>' +
+      '<div class="stat"><span>部位</span><b>' + DATA.armorSlotName(a.slot) + '</b></div>' +
+      '</div>';
+  }
+
+  function craftArmors() {
+    var list = DATA.armors.slice().sort(function (a, b) {
+      return (a.tier - b.tier) || (a.slot === b.slot ? 0 : a.slot === 'body' ? -1 : 1);
+    });
+    function card(a) {
+      var owned = save.armors.filter(function (x) { return x.id === a.id; }).length;
+      var can = GameLogic.canCraftArmor(save, a.id);
+      var bp = blueprintBox(a.recipe, '先烧出护甲用的半成品（护板 / 衬垫 / 织层…）');
+      return '<div class="gun-craft-card' + (bp ? ' locked' : '') + '">' +
+        '<div class="gcc-art">' + armorArtCanvas(a) + '</div>' +
+        '<div class="gcc-figure"><div class="gcc-head"><div class="gcc-name">' + esc(a.name) + '</div>' +
+        '<span class="badge" style="color:' + tierColor(a.tier) + '">T' + a.tier + '</span>' +
+        '<span class="badge" style="color:#8ad6ff">' + DATA.armorSlotName(a.slot) + '</span></div>' +
+        '<div class="gcc-desc">' + esc(a.desc) + '</div></div>' +
+        '<div>' + (bp || ('<div class="crow-cost" style="margin-bottom:9px">' + costChips(a.recipe, 'semis') + '</div>')) +
+        armorStatGrid(a) + '</div>' +
+        '<div style="text-align:right;display:flex;flex-direction:column;gap:8px;align-items:flex-end">' +
+        '<div class="owned">已有 <b>' + owned + '</b></div>' +
+        '<button class="btn ' + (can ? 'primary' : '') + '" data-act="craftArmor" data-id="' + a.id + '"' +
+        (can ? '' : ' disabled') + '>' + (bp ? '蓝图未解锁' : '组装') + '</button>' +
+        '</div></div>';
+    }
+    return byTier(list, card, 'craft-list gunlist');
   }
 
   function craftAtts() {
@@ -826,13 +908,64 @@ var UI = (function () {
         esc(a.name) + ' ×' + GameLogic.count(save.attachments, a.id) + '</span>';
     }).join('') || '<span class="chip">暂无闲置配件</span>';
 
-    return head('军械库', '两把枪出手前可切换，三槽位改装', '共 ' + save.guns.length + ' 把') +
+    var bonus = GameLogic.armorBonus(save);
+    var armorCards = save.armors.length ? save.armors.map(armorCard).join('') :
+      '<div class="page-hint" style="padding:18px 0">还没做护甲。去制造台的「护甲」页，用半成品组装一件。</div>';
+
+    return head('军械库', '两把枪 + 护甲 / 鞋，都能拆解回收', '共 ' + save.guns.length + ' 把枪 · ' + save.armors.length + ' 件护甲') +
       '<div class="equipbar">' + slotPart(0) + '<i class="sep"></i>' + slotPart(1) +
       '<span class="equipbar-hint">1 / 2 / Q 切换</span></div>' +
+
+      '<div class="sect-head"><b>护甲</b><span>伤害减免 <b class="hl">' + Math.round(bonus.dr * 100) + '%</b>' +
+      ' · 控制减免 <b class="hl">' + Math.round(bonus.ctrl * 100) + '%</b>' +
+      ' · 移速 <b class="hl">+' + Math.round(bonus.spd * 100) + '%</b></span></div>' +
+      '<div class="equipbar armorbar">' + armorSlotPart('body') + '<i class="sep"></i>' + armorSlotPart('boots') +
+      '<span class="equipbar-hint">护甲 / 鞋各一个槽位</span></div>' +
+      '<div class="arsenal-grid">' + armorCards + '</div>' +
+
+      '<div class="sect-head"><b>枪械</b><span>两把枪出手前可切换，三槽位改装</span></div>' +
       '<div class="arsenal-grid">' + cards + '</div>' +
+
       '<div style="margin-top:26px"><div class="side-title"><span>闲置配件</span>' +
       '<b style="color:var(--amber);font-family:var(--mono)">' + DATA.attachments.reduce(function (n, a) { return n + GameLogic.count(save.attachments, a.id); }, 0) + '</b></div>' +
       '<div class="dc-mats">' + atts + '</div></div>';
+  }
+
+  function armorSlotPart(slot) {
+    var uid = save.worn && save.worn[slot];
+    var inst = uid ? GameLogic.getArmor(save, uid) : null;
+    var label = DATA.armorSlotName(slot);
+    if (!inst) return '<span class="eqslot empty">' + label + '：空</span>';
+    var base = DATA.armorMap[inst.id];
+    var q = DATA.qualityOf(inst.q);
+    return '<span class="eqslot">' + label + '：<b>' + esc(base.name) + '</b>' +
+      '<span class="qbadge" style="color:' + q.color + ';border-color:' + q.color + '55">' + q.name + '</span>' +
+      '<em>减伤 ' + Math.round(base.dr * 100) + '% · 抗控 ' + Math.round(base.ctrl * 100) + '%</em></span>';
+  }
+
+  function armorCard(inst) {
+    var base = DATA.armorMap[inst.id];
+    var q = DATA.qualityOf(inst.q);
+    var worn = !!(save.worn && save.worn[base.slot] === inst.uid);
+    return '<div class="gcard armor-card' + (worn ? ' equipped' : '') + '">' +
+      '<div class="gcard-top"><div><div class="gcard-name">' + esc(base.name) +
+      ' <span class="qbadge" style="color:' + q.color + ';border-color:' + q.color + '55">' + q.name + '</span>' +
+      (worn ? '<span class="equip-tag">已穿戴</span>' : '') + '</div>' +
+      '<div class="gcard-desc">' + esc(base.desc) + '</div></div>' +
+      '<span class="badge" style="color:' + tierColor(base.tier) + '">T' + base.tier + ' ' + DATA.rarityName(base.tier) + '</span></div>' +
+      '<div class="gcard-art">' + armorArtCanvas(base) + '</div>' +
+      '<div class="bars">' +
+      '<div class="bar-row"><span>减伤</span><span class="bar-track"><i class="bar-fill" style="width:' + Math.min(100, base.dr * 300) + '%"></i></span><span class="bar-val">' + Math.round(base.dr * 100) + '%</span></div>' +
+      '<div class="bar-row"><span>抗控</span><span class="bar-track"><i class="bar-fill cyan" style="width:' + Math.min(100, base.ctrl * 200) + '%"></i></span><span class="bar-val">' + Math.round(base.ctrl * 100) + '%</span></div>' +
+      '<div class="bar-row"><span>移速</span><span class="bar-track"><i class="bar-fill cyan" style="width:' + Math.min(100, (base.spd || 0) * 500) + '%"></i></span><span class="bar-val">' + (base.spd ? '+' + Math.round(base.spd * 100) + '%' : '—') + '</span></div>' +
+      '</div>' +
+      '<div class="gcard-foot">' +
+      '<button class="btn sm ' + (worn ? '' : 'primary') + '" data-act="wear" data-uid="' + inst.uid + '"' +
+      (worn ? ' disabled' : '') + '>' + (worn ? '已穿戴' : '穿上') + '</button>' +
+      (worn ? '<button class="btn sm" data-act="takeOff" data-slot="' + base.slot + '">脱下</button>' : '') +
+      '<span class="spacer"></span>' +
+      '<button class="btn sm danger" data-act="salvageArmor" data-uid="' + inst.uid + '">拆解</button>' +
+      '</div></div>';
   }
 
   function gunCard(inst) {
@@ -900,7 +1033,7 @@ var UI = (function () {
     lastDungeon = id;
     persist();
     renderChrome();
-    Raid.start(id, guns, onRaidEnd, { talent: GameLogic.talentBonus(save) });
+    Raid.start(id, guns, onRaidEnd, { talent: GameLogic.talentBonus(save), armor: GameLogic.armorBonus(save) });
   }
 
   function onRaidEnd(res) {
@@ -1003,7 +1136,7 @@ var UI = (function () {
       overlay.innerHTML = '';
       Raid.close();
       renderChrome();
-      Raid.start(res.dungeonId, gs, onRaidEnd, { talent: GameLogic.talentBonus(save) });
+      Raid.start(res.dungeonId, gs, onRaidEnd, { talent: GameLogic.talentBonus(save), armor: GameLogic.armorBonus(save) });
     };
   }
 
@@ -1143,6 +1276,66 @@ var UI = (function () {
     persist();
     Sound.craft();
     toast('已制造 ' + (a ? a.name : ''), 'good');
+    render();
+  }
+
+  function doCraftArmor(id) {
+    var base = DATA.armorMap[id];
+    var r = GameLogic.craftArmor(save, id);
+    if (!r.ok) { toast(r.msg, 'bad'); return; }
+    persist();
+    Sound.craft();
+    toast('已组装 ' + (base ? base.name : '护甲') + '（' + r.qualityName + '）· 去军械库穿上', 'good');
+    render();
+  }
+
+  function doWearArmor(uid) {
+    var r = GameLogic.wearArmor(save, uid);
+    if (!r.ok) { toast(r.msg, 'bad'); return; }
+    persist();
+    Sound.ui();
+    toast(r.msg, 'good');
+    render();
+  }
+
+  function doTakeOffArmor(slot) {
+    var r = GameLogic.takeOffArmor(save, slot);
+    if (!r.ok) { toast(r.msg, 'bad'); return; }
+    persist();
+    toast(r.msg, 'good');
+    render();
+  }
+
+  function askSalvageArmor(uid) {
+    var inst = GameLogic.getArmor(save, uid);
+    if (!inst) return;
+    var base = DATA.armorMap[inst.id];
+    var back = GameLogic.armorValue(inst.id, inst.q);
+    var qb = DATA.qualityOf(inst.q);
+    var rows = Object.keys(back).map(function (k) {
+      var m = DATA.matMap[k];
+      return '<div class="loot-item"><i class="sq" style="width:8px;height:8px;border-radius:2px;background:' +
+        tierColor(m.tier) + '"></i>' + esc(m.name) + ' <b>+' + back[k] + '</b></div>';
+    }).join('');
+    var modal = openModal(
+      '<h3>拆解 ' + esc(base.name) +
+      ' <span class="qbadge" style="color:' + qb.color + ';border-color:' + qb.color + '55">' + qb.name + '</span></h3>' +
+      '<p class="m-sub">护甲拆回的是<b>原材料</b>（约四成，品质越高返还越多），半成品不会退。</p>' +
+      '<div class="p-sec"><div class="p-sec-title">返还原材料</div>' +
+      '<div class="loot-grid">' + (rows || '<div class="loot-item">这件护甲拆不出东西</div>') + '</div></div>' +
+      '<div class="modal-actions"><button class="btn" data-close="1">再想想</button>' +
+      '<button class="btn danger" id="armorSalvageOk">确定拆解</button></div>'
+    );
+    modal.querySelector('#armorSalvageOk').onclick = function () { doSalvageArmor(uid); };
+  }
+
+  function doSalvageArmor(uid) {
+    var r = GameLogic.salvageArmor(save, uid);
+    closeModal();
+    if (!r.ok) { toast(r.msg, 'bad'); return; }
+    persist();
+    Sound.craft();
+    toast(r.msg + '（返还约四成原材料）', 'good');
     render();
   }
 
@@ -1288,13 +1481,16 @@ var UI = (function () {
 
     openModal(
       '<h3>库存</h3>' +
-      '<p class="m-sub">副本只产原材料；原材料在制造台做成半成品（要熔炉烧到指定温度），半成品再用来组装枪械和配件。</p>' +
+      '<p class="m-sub">副本只产原材料；原材料在制造台做成半成品（要熔炉烧到指定温度），半成品再用来组装枪械、护甲和配件。</p>' +
       '<div class="inv-cols">' +
       '<div><div class="side-title"><span>原材料</span><b>' + countMatTotal() + '</b></div>' + mats + '</div>' +
       '<div><div class="side-title"><span>半成品</span><b>' + countSemiTotal() + '</b></div>' + semis + '</div>' +
       '</div>' +
       '<div class="inv-note">燃料：<b>' + num(save.coal || 0) + '</b> 块煤（熔炉用，去「燃料副本」刷）· ' +
       '熔炉 Lv.' + save.furnace.lvl + '（上限 ' + GameLogic.furnaceMax(save) + '°C）<br>' +
+      '护甲：<b>' + save.armors.length + '</b> 件 · 身上 ' +
+      '<b>' + Math.round(GameLogic.armorBonus(save).dr * 100) + '%</b> 减伤 / ' +
+      '<b>' + Math.round(GameLogic.armorBonus(save).ctrl * 100) + '%</b> 抗控<br>' +
       '稀有度 <b style="color:var(--r1)">T1 普通</b> · <b style="color:var(--r2)">T2 精良</b> · ' +
       '<b style="color:var(--r3)">T3 稀有</b> · <b style="color:var(--r4)">T4 史诗</b> · <b style="color:var(--r5)">T5 传说</b>；' +
       '带 BOSS 标的只能从周本掉。</div>',
@@ -1322,6 +1518,9 @@ var UI = (function () {
       '<li><b>精英</b>：第二波起有概率刷出<b>精英</b>（更大、更硬、带一个技能），头顶有名字和血条；看到它起手（预警圈）就该闪开。</li>' +
       '<li><b>Boss 技能</b>：两个周本 Boss 各有两个技能（远程弹幕或范围控制），屏幕上方有血条与技能冷却条，先躲预警圈再打。</li>' +
       '<li><b>天赋</b>：通关副本攒经验，升级小幅提高<b>生命上限 / 移动速度 / 自动回血</b>（突袭页顶部能看到当前等级与加成）。</li>' +
+      '<li><b>护甲</b>：每档两件护甲 + 一双鞋，同样用半成品组装、同样随机品质。护甲减伤害、抗控（减速/击退），鞋子加移速；军械库里穿上，旧件也能拆回原材料。</li>' +
+      '<li><b>蓝图</b>：配方不是一开始就有的——先搞到配方里的任意一种半成品，这张图纸才会揭开。</li>' +
+      '<li><b>解锁</b>：更高档的副本要先通关所有低一档的副本（进阶本要先通关同档基础本），周本同理；煤场不受限，随时能刷煤。</li>' +
       '<li><b>拆解</b>：旧枪拆掉返还约四成<b>原材料</b>，配件退回库存。</li>' +
       '<li><b>爆头</b>：准星抬高打中头顶那一段，伤害 <b>2.1 倍</b>；防御高的敌人尤其值得点头。</li>' +
       '<li><b>开镜</b>：右键抬枪进瞄具视野——<kbd>开镜时不画枪身</kbd>，只有机瞄的照门/准星柱、红点的镜片、棱镜的镜筒；散布收束到约 ×0.28，边跑边打会明显散开。</li>' +

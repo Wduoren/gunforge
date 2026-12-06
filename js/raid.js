@@ -233,6 +233,7 @@ var Raid = (function () {
     onEnd = cb || function () { };
     settings = loadSettings();
     var talent = (opts && opts.talent) || { lvl: 1, maxHp: DATA.playerHP, speedMul: 1, regen: 0 };
+    var armorIn = (opts && opts.armor) || { dr: 0, ctrl: 0, spd: 0 };
 
     el.raid = $('raid');
     el.canvas = $('raidCanvas');
@@ -267,6 +268,13 @@ var Raid = (function () {
       regen: talent.regen || 0
     };
     st.player.hp = st.talent.maxHp;
+    // 护甲：减伤 / 抗控 / 鞋子的移速加成（鞋子加成叠在天赋上）
+    st.armor = {
+      dr: Math.max(0, Math.min(0.6, armorIn.dr || 0)),
+      ctrl: Math.max(0, Math.min(0.75, armorIn.ctrl || 0)),
+      spd: Math.max(0, Math.min(0.3, armorIn.spd || 0))
+    };
+    st.talent.speedMul = (st.talent.speedMul || 1) * (1 + st.armor.spd);
     st.slots.forEach(function (s) { if (!s.gun.art) s.gun.art = Engine.buildGunArt(s.gun, s.gun.optic, s.gun.stab, s.gun.muzzle); });
     var gun = st.gun;
 
@@ -584,12 +592,17 @@ var Raid = (function () {
   /* ---------- 控制效果 ---------- */
   function applySlow(mul, t) {
     if (!mul || mul >= 1) return;
-    st.slowMul = Math.min(st.slowMul || 1, mul);
-    st.slowT = Math.max(st.slowT || 0, t);
+    // 护甲抗控：ctrl 是 0~0.75 的减免比例，减速时间与强度都会被削
+    var ctrl = (st.armor && st.armor.ctrl) || 0;
+    var stronger = 1 - (1 - mul) * (1 - ctrl);
+    st.slowMul = Math.min(st.slowMul || 1, stronger);
+    st.slowT = Math.max(st.slowT || 0, t * (1 - ctrl * 0.8));
   }
 
   function knockPlayer(fromX, fromY, force) {
     var p = st.player;
+    var ctrl = (st.armor && st.armor.ctrl) || 0;
+    force = force * (1 - ctrl);
     var dx = p.x - fromX, dy = p.y - fromY;
     var d = Math.hypot(dx, dy) || 0.001;
     moveEntity(p, dx / d * force * 0.25, dy / d * force * 0.25, 0.3);
@@ -995,7 +1008,11 @@ var Raid = (function () {
 
   function hurtPlayer(n) {
     if (st.ended || st.phase === 'ko') return;
-    st.player.hp -= n;
+    // 护甲减伤：armor.dr 是 0~0.6 的比例
+    var dr = (st.armor && st.armor.dr) || 0;
+    var real = Math.max(1, Math.round(n * (1 - dr)));
+    st.lastHurt = { raw: n, real: real };
+    st.player.hp -= real;
     st.hitFlash = 1;
     st.shakeT = 0.7;
     Sound.hurt();

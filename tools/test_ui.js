@@ -142,7 +142,7 @@ ok(byId('sidebar').innerHTML.indexOf('枪管毛坯') >= 0, '侧栏渲染半成�
 ok(byId('topDay').textContent === '第 1 天', '顶栏天数', byId('topDay').textContent);
 ok(byId('topWeek').textContent === '周五', '顶栏星期', byId('topWeek').textContent);
 ok(byId('nav').innerHTML.indexOf('军械库') >= 0, '导航渲染');
-ok(byId('modalRoot').innerHTML.indexOf('键位') >= 0 || byId('modalRoot').innerHTML.length > 0, '首次进入弹出玩法说明');
+ok(byId('startScreen').innerHTML.length > 200 || byId('modalRoot').innerHTML.length > 0, '首次进入先给开始界面');
 
 section('开始界面');
 {
@@ -188,6 +188,46 @@ section('天赋 / 分组');
 
 section('制造');
 const save = UI.getSave();
+
+section('护甲与蓝图');
+{
+  nav('craft');
+  click('craftTab', { 'data-id': 'armor' });
+  const c = byId('content').innerHTML;
+  ok(c.indexOf('data-art="armor"') >= 0, '护甲页带护甲示意图');
+  ok((c.match(/data-art="armor"/g) || []).length === DATA.armors.length, '每件护甲都有一张图');
+  ok(c.indexOf('data-act="craftArmor"') >= 0, '护甲页有组装按钮');
+
+  // 给足半成品后应当可以组装
+  DATA.semis.forEach(s => { save.semis[s.id] = 30; GameLogic.markSeen(save, s.id); });
+  save.materials.scrap = 300;
+  UI.render();
+  ok(byId('content').innerHTML.indexOf('蓝图未解锁') < 0, '材料齐了蓝图就揭开');
+  click('craftArmor', { 'data-id': 'guard1' });
+  ok(save.armors.length === 1, '点组装后多了一件护甲', save.armors.length);
+
+  nav('arsenal');
+  ok(byId('content').innerHTML.indexOf('data-act="wear"') >= 0, '军械库有穿戴按钮');
+  click('wear', { 'data-uid': save.armors[0].uid });
+  ok(save.worn.body === save.armors[0].uid, '穿上后记录在 worn.body');
+  ok(byId('content').innerHTML.indexOf('已穿戴') >= 0, '界面标出已穿戴');
+
+  click('salvageArmor', { 'data-uid': save.armors[0].uid });
+  ok(byId('modalRoot').innerHTML.indexOf('确定拆解') >= 0, '拆解前弹确认');
+  byId('modalRoot').innerHTML = '';
+  nav('raid');
+}
+
+section('副本解锁提示');
+{
+  const sv = GameLogic.newSave();
+  ok(GameLogic.dungeonUnlocked(sv, 'd1') === true, 'd1 默认开放');
+  ok(GameLogic.dungeonUnlocked(sv, 'd5') === false, 'd5 需要前置');
+  ok(GameLogic.missingReqs(sv, 'd5').length > 0, '缺前置能列出来');
+  nav('raid');
+  ok(byId('content').innerHTML.indexOf('未解锁') >= 0 || byId('content').innerHTML.indexOf('需先通关') >= 0,
+    '突袭页把锁定原因写出来');
+}
 DATA.materials.forEach(m => { save.materials[m.id] = 200; });
 // v0.10：半成品要烧到目标温度，测试里直接把炉温调到目标值（并放开熔炉等级）
 save.furnace.lvl = 5;
@@ -234,7 +274,7 @@ ok(byId('modalRoot').innerHTML.indexOf('code-input-row') >= 0, '面板里有输�
 const scrapBefore = save.materials.scrap;
 const r = GameLogic.redeemCode(save, 'GUNFORGE');
 ok(r.ok === true, 'GUNFORGE 码可用');
-ok(save.materials.scrap === scrapBefore + 100, '兑换后原材料 +100', save.materials.scrap);
+ok(save.materials.scrap === 999, '兑换后原材料拉满', save.materials.scrap);
 ok(DATA.guns.every(g => save.guns.some(x => x.id === g.id)), '兑换后枪械全解锁', save.guns.map(g => g.id).join(','));
 UI.render();
 ok(byId('content').innerHTML.length > 200, '页面重绘正常');

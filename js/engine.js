@@ -2448,11 +2448,134 @@ var Engine = (function () {
     return c;
   }
 
+  /* ============================================================
+   * 护甲 / 鞋子的示意图（按槽位 + 稀有度上色，带缓存）
+   * ============================================================ */
+  var armorCache = {};
+  function buildArmorArt(armor) {
+    var key = armor.id + '|' + armor.slot + '|' + armor.tier;
+    if (armorCache[key]) return armorCache[key];
+    var W = 520, H = 350;
+    var c = makeCanvas(W, H), g = c.getContext('2d');
+    var tier = DATA.rarityColor(armor.tier) || '#9aa4ae';
+
+
+    function metal(x0, y0, x1, y1) {
+      var mg = g.createLinearGradient(x0, y0, x1, y1);
+      mg.addColorStop(0, '#4b5764');
+      mg.addColorStop(0.42, '#333d49');
+      mg.addColorStop(1, '#151c24');
+      return mg;
+    }
+
+    if (armor.slot === 'boots') {
+      // 靴子：侧视，鞋头朝左
+      g.save();
+      g.translate(W * 0.50, H * 0.52);
+      g.fillStyle = metal(0, -70, 0, 90);
+      g.beginPath();
+      g.moveTo(-120, 40);          // 鞋头
+      g.lineTo(-96, 92);
+      g.lineTo(110, 92);
+      g.lineTo(128, 20);
+      g.lineTo(60, -10);
+      g.lineTo(-30, -66);          // 靴筒前缘
+      g.lineTo(-62, -66);
+      g.lineTo(-96, 12);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(0,0,0,.75)';
+      g.lineWidth = 3;
+      g.stroke();
+      // 靴筒
+      g.fillStyle = metal(-40, -140, 40, -20);
+      g.beginPath();
+      g.moveTo(-62, -66);
+      g.lineTo(-30, -66);
+      g.lineTo(-18, -150);
+      g.lineTo(-74, -150);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      // 鞋底
+      g.fillStyle = '#0e131a';
+      g.fillRect(-124, 86, 258, 16);
+      // 稀有度色条
+      g.fillStyle = tier;
+      g.globalAlpha = 0.85;
+      g.fillRect(-96, 30, 214, 7);
+      g.fillRect(-74, -140, 56, 6);
+      g.globalAlpha = 1;
+      // 搭扣
+      g.strokeStyle = 'rgba(190,210,230,.35)';
+      g.lineWidth = 3;
+      for (var i = 0; i < 2; i++) {
+        g.strokeRect(-40 + i * 34, 46, 22, 18);
+      }
+      g.restore();
+    } else {
+      // 护甲：正面胸甲
+      g.save();
+      g.translate(W * 0.50, H * 0.54);
+      g.fillStyle = metal(-120, -110, 120, 120);
+      g.beginPath();
+      g.moveTo(-120, -86);         // 左肩
+      g.lineTo(-58, -108);
+      g.lineTo(0, -92);
+      g.lineTo(58, -108);
+      g.lineTo(120, -86);
+      g.lineTo(96, 44);
+      g.lineTo(52, 118);
+      g.lineTo(0, 140);
+      g.lineTo(-52, 118);
+      g.lineTo(-96, 44);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(0,0,0,.78)';
+      g.lineWidth = 3;
+      g.stroke();
+      // 中缝与胸板
+      g.strokeStyle = 'rgba(0,0,0,.45)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, -92); g.lineTo(0, 138); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.05)';
+      g.beginPath();
+      g.moveTo(-96, -60); g.lineTo(-20, -44); g.lineTo(-20, 96); g.lineTo(-70, 60);
+      g.closePath(); g.fill();
+      // 稀有度色条（肩线 + 腹部）
+      g.fillStyle = tier;
+      g.globalAlpha = 0.9;
+      g.fillRect(-104, -70, 208, 8);
+      g.globalAlpha = 0.55;
+      g.fillRect(-64, 96, 128, 7);
+      g.globalAlpha = 1;
+      // 铆钉
+      g.fillStyle = 'rgba(200,220,240,.28)';
+      for (var r = 0; r < 4; r++) {
+        g.beginPath();
+        g.arc(-84 + r * 56, -84, 3.4, 0, 6.3);
+        g.fill();
+      }
+      g.restore();
+    }
+
+    // 暗角
+    var vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.6)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+
+    armorCache[key] = c;
+    return c;
+  }
+
   return {
     Raycaster: Raycaster,
     buildTheme: buildTheme,
     buildEnemy: buildEnemy,
     buildGunArt: buildGunArt,
+    buildArmorArt: buildArmorArt,
     castDistance: castDistance,
     lineOfSight: lineOfSight,
     heightOf: heightOf,

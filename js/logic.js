@@ -21,11 +21,14 @@ var GameLogic = (function () {
       attachments: zerosFor(DATA.attachments),
       guns: [],
       equipped: [null, null], // 两个装备位
+      armors: [],
+      worn: { body: null, boots: null },   // 身上穿的两件（护甲 / 鞋）
+      seenSemis: {},           // 见过的半成品（蓝图解锁用）
       uidSeq: 1,
       stats: { raids: 0, clears: 0, kills: 0, crafts: 0, salvaged: 0, elites: 0 },
       talent: { lvl: 1, xp: 0 },
       coal: 0,                 // 燃料：煤块
-      cleared: {},             // 每个副本通关次数（熔炉升级要用）
+      cleared: {},             // 每个副本通关次数（熔炉升级 / 副本解锁要用）
       furnace: { lvl: 1, temp: DATA.furnace.ambient, t: 0 },  // t = 上次记温的时间戳
       codes: {},               // 兑换码使用记录 { code: 次数 }
       bossClears: 0,
@@ -57,6 +60,18 @@ var GameLogic = (function () {
     if (typeof save.stats.elites !== 'number') save.stats.elites = 0;
     if (typeof save.coal !== 'number') save.coal = 0;
     if (!save.cleared || typeof save.cleared !== 'object') save.cleared = {};
+    if (!save.armors) save.armors = [];
+    (save.armors || []).forEach(function (a) {
+      if (!a.q) a.q = 'std';
+    });
+    if (!save.worn || typeof save.worn !== 'object') save.worn = { body: null, boots: null };
+    if (typeof save.worn.body === 'undefined') save.worn.body = null;
+    if (typeof save.worn.boots === 'undefined') save.worn.boots = null;
+    if (!save.seenSemis || typeof save.seenSemis !== 'object') save.seenSemis = {};
+    // 已经拿在手上的半成品也算「见过」
+    DATA.semis.forEach(function (s) {
+      if (count(save.semis, s.id) > 0) save.seenSemis[s.id] = 1;
+    });
     if (!save.furnace || typeof save.furnace.lvl !== 'number') {
       save.furnace = { lvl: 1, temp: DATA.furnace.ambient, t: 0 };
     }
@@ -75,28 +90,48 @@ var GameLogic = (function () {
     if (!def.repeat && used > 0) {
       return { ok: false, msg: '这个兑换码已经用过了' };
     }
-    var reward = { mats: 0, semis: 0, atts: 0, coal: 0, guns: 0 };
+    var reward = { mats: 0, semis: 0, atts: 0, coal: 0, guns: 0, armors: 0, dungeons: 0 };
     if (def.mats) {
-      DATA.materials.forEach(function (m) { save.materials[m.id] += def.mats; });
+      DATA.materials.forEach(function (m) { save.materials[m.id] = Math.max(save.materials[m.id] || 0, def.mats); });
       reward.mats = def.mats;
     }
     if (def.semis) {
-      DATA.semis.forEach(function (s) { save.semis[s.id] += def.semis; });
+      DATA.semis.forEach(function (s) {
+        save.semis[s.id] = Math.max(save.semis[s.id] || 0, def.semis);
+        save.seenSemis[s.id] = 1;              // 蓝图随之全部揭开
+      });
       reward.semis = def.semis;
     }
     if (def.atts) {
-      DATA.attachments.forEach(function (a) { save.attachments[a.id] += def.atts; });
+      DATA.attachments.forEach(function (a) { save.attachments[a.id] = Math.max(save.attachments[a.id] || 0, def.atts); });
       reward.atts = def.atts;
     }
     if (def.coal) {
-      save.coal += def.coal;
+      save.coal = Math.max(save.coal, def.coal);
       reward.coal = def.coal;
     }
     if (def.unlockGuns) {
       DATA.guns.forEach(function (g) {
         var owned = save.guns.some(function (x) { return x.id === g.id; });
-        if (!owned) { addGun(save, g.id, 'std'); reward.guns++; }
+        if (!owned) { addGun(save, g.id, def.all ? 'fine' : 'std'); reward.guns++; }
       });
+    }
+    if (def.unlockArmors) {
+      DATA.armors.forEach(function (a) {
+        var owned = save.armors.some(function (x) { return x.id === a.id; });
+        if (!owned) { addArmor(save, a.id, def.all ? 'fine' : 'std'); reward.armors++; }
+      });
+    }
+    if (def.unlockDungeons) {
+      // 全解锁：把所有副本记成「已通关一次」，解锁链与周本前置一并生效
+      DATA.dungeons.forEach(function (d) {
+        if (!save.cleared[d.id]) { save.cleared[d.id] = 1; reward.dungeons++; }
+      });
+    }
+    if (def.maxFurnace) {
+      save.furnace.lvl = DATA.furnace.maxLevel;
+      save.furnace.temp = Math.min(DATA.furnace.ambient, DATA.furnace.levels[DATA.furnace.maxLevel - 1].maxTemp);
+      save.furnace.t = 0;
     }
     save.codes[def.code] = used + 1;
     return { ok: true, msg: '已兑换：' + def.name, reward: reward, used: used + 1, def: def };
@@ -165,7 +200,166 @@ var GameLogic = (function () {
     return null;
   }
 
+  /* ---------- 护甲 ---------- */
+  function addArmor(save, armorId, qualityId) {
+    if (!save.armors) save.armors = [];
+    var inst = { uid: 'a' + (save.uidSeq++), id: armorId, q: qualityId || 'std' };
+    save.armors.push(inst);
+    return inst;
+  }
+
+  function getArmor(save, uid) {
+    for (var i = 0; i < save.armors.length; i++) if (save.armors[i].uid === uid) return save.armors[i];
+    return null;
+  }
+
+  /* 穿上一件：同槽位自动换下（护甲 / 鞋各一个槽） */
+  function wearArmor(save, uid) {
+    var inst = getArmor(save, uid);
+    if (!inst) return { ok: false, msg: '找不到这件护甲' };
+    var base = DATA.armorMap[inst.id];
+    if (!base) return { ok: false, msg: '护甲数据缺失' };
+    if (!save.worn) save.worn = { body: null, boots: null };
+    save.worn[base.slot] = inst.uid;
+    return { ok: true, msg: '已穿上 ' + base.name, slot: base.slot };
+  }
+
+  function takeOffArmor(save, slot) {
+    if (!save.worn) return { ok: false, msg: '没穿护甲' };
+    var uid = save.worn[slot];
+    if (!uid) return { ok: false, msg: '这个部位本来就是空的' };
+    save.worn[slot] = null;
+    return { ok: true, msg: '已脱下' };
+  }
+
+  /* 身上这套装备的总减伤 / 抗控 / 移速加成（品质也乘进去） */
+  function armorBonus(save) {
+    var out = { dr: 0, ctrl: 0, spd: 0, body: null, boots: null };
+    if (!save || !save.worn) return out;
+    ['body', 'boots'].forEach(function (slot) {
+      var uid = save.worn[slot];
+      if (!uid) return;
+      var inst = getArmor(save, uid);
+      if (!inst) return;
+      var base = DATA.armorMap[inst.id];
+      if (!base) return;
+      var q = DATA.qualityOf(inst.q);
+      // 品质只放大「防御向」的词条，不放大移速（不然高品鞋太快）
+      out.dr += base.dr * q.dmgMul * 0.6 + base.dr * 0.4;
+      out.ctrl += base.ctrl * q.dmgMul;
+      out.spd += base.spd || 0;
+      out[slot] = base;
+    });
+    out.dr = Math.min(0.6, out.dr);
+    out.ctrl = Math.min(0.75, out.ctrl);
+    out.spd = Math.min(0.3, out.spd);
+    return out;
+  }
+
+  /* 组装护甲：和枪一样吃半成品 + 随机品质 */
+  function canCraftArmor(save, armorId) {
+    var base = DATA.armorMap[armorId];
+    if (!base) return false;
+    if (!blueprintOpen(save, base.recipe)) return false;
+    return canAfford(save, base.recipe, 'semis');
+  }
+
+  function craftArmor(save, armorId, rng) {
+    var base = DATA.armorMap[armorId];
+    if (!base) return { ok: false, msg: '没有这件护甲' };
+    if (!blueprintOpen(save, base.recipe)) return { ok: false, msg: '蓝图还没解锁：先搞到配方里的半成品' };
+    if (!canAfford(save, base.recipe, 'semis')) {
+      var miss = missing(save, base.recipe, 'semis');
+      return { ok: false, msg: '半成品不足：' + miss.map(function (k) { return DATA.semiMap[k].name + '×' + base.recipe[k]; }).join('、') };
+    }
+    pay(save, base.recipe, 'semis');
+    var q = DATA.rollQuality(rng);
+    var inst = addArmor(save, armorId, q.id);
+    save.stats.crafts++;
+    return {
+      ok: true, uid: inst.uid, quality: q.id,
+      qualityName: q.name,
+      msg: '已组装 ' + base.name + '（' + q.name + '）'
+    };
+  }
+
+  /* 拆解返还：按「半成品→原材料」的账折四成，品质越高返还越多 */
+  function armorValue(armorId, qualityId) {
+    var base = DATA.armorMap[armorId];
+    if (!base) return {};
+    var q = DATA.qualityOf(qualityId);
+    var out = {};
+    for (var k in base.recipe) {
+      var semi = DATA.semiMap[k];
+      if (!semi) continue;
+      var n = base.recipe[k];
+      for (var m in semi.cost) {
+        var raw = semi.cost[m] * n * 0.4 * q.salvageMul;
+        out[m] = (out[m] || 0) + Math.max(1, Math.round(raw));
+      }
+    }
+    return out;
+  }
+
+  function salvageArmor(save, uid) {
+    var inst = getArmor(save, uid);
+    if (!inst) return { ok: false, msg: '找不到这件护甲' };
+    var base = DATA.armorMap[inst.id];
+    var back = armorValue(inst.id, inst.q);
+    for (var k in back) save.materials[k] = count(save.materials, k) + back[k];
+    if (save.worn && save.worn[base.slot] === uid) save.worn[base.slot] = null;
+    save.armors = save.armors.filter(function (a) { return a.uid !== uid; });
+    save.stats.salvaged++;
+    return { ok: true, msg: '已拆解 ' + base.name, back: back };
+  }
+
   function count(map, id) { return (map && map[id]) || 0; }
+
+  /* ---------- 蓝图：配方里任意一种半成品「见过」才算解锁 ---------- */
+  function seenSemi(save, id) {
+    return !!(save.seenSemis && save.seenSemis[id]) || count(save.semis, id) > 0;
+  }
+
+  function markSeen(save, semiId) {
+    if (!save.seenSemis) save.seenSemis = {};
+    save.seenSemis[semiId] = 1;
+  }
+
+  function markSeenAll(save) {
+    if (!save.seenSemis) save.seenSemis = {};
+    DATA.semis.forEach(function (s) { save.seenSemis[s.id] = 1; });
+  }
+
+  /* 蓝图是否解锁：配方里只要有一种半成品见过就算（见过 = 拿到过） */
+  function blueprintOpen(save, recipe) {
+    for (var k in recipe) {
+      if (seenSemi(save, k)) return true;
+    }
+    return false;
+  }
+
+  /* 还差哪些半成品没见过（UI 用来提示「还差 X 种材料才知道配方」） */
+  function recipeUnknown(save, recipe) {
+    var miss = [];
+    for (var k in recipe) if (!seenSemi(save, k)) miss.push(k);
+    return miss;
+  }
+
+  /* ---------- 副本解锁：要先把更低档的副本都通关 ---------- */
+  function dungeonUnlocked(save, dungeonId) {
+    var d = DATA.dungeonMap[dungeonId];
+    if (!d) return false;
+    for (var i = 0; i < d.req.length; i++) {
+      if (!save.cleared || !save.cleared[d.req[i]]) return false;
+    }
+    return true;
+  }
+
+  function missingReqs(save, dungeonId) {
+    var d = DATA.dungeonMap[dungeonId];
+    if (!d) return [];
+    return d.req.filter(function (id) { return !save.cleared || !save.cleared[id]; });
+  }
 
   /* ---------- 消耗与产出 ---------- */
   function canAfford(save, cost, bag) {
@@ -279,12 +473,15 @@ var GameLogic = (function () {
 
   function canCraftGun(save, gunId) {
     var gun = DATA.gunMap[gunId];
-    return gun ? canAfford(save, gun.recipe, 'semis') : false;
+    if (!gun) return false;
+    if (!blueprintOpen(save, gun.recipe)) return false;
+    return canAfford(save, gun.recipe, 'semis');
   }
 
   function craftGun(save, gunId, rng) {
     var gun = DATA.gunMap[gunId];
     if (!gun) return { ok: false, msg: '未知枪械' };
+    if (!blueprintOpen(save, gun.recipe)) return { ok: false, msg: '蓝图还没解锁：先搞到配方里的半成品' };
     if (!canAfford(save, gun.recipe, 'semis')) return { ok: false, msg: '半成品不足' };
     pay(save, gun.recipe, 'semis');
     var q = DATA.rollQuality(rng);
@@ -300,6 +497,7 @@ var GameLogic = (function () {
   function canCraftAttachment(save, attId) {
     var att = DATA.attMap[attId];
     if (!att) return false;
+    if (!blueprintOpen(save, att.cost)) return false;
     if (!canAfford(save, att.cost, 'semis')) return false;
     if (att.matCost && !canAfford(save, att.matCost, 'materials')) return false;
     return true;
@@ -308,6 +506,7 @@ var GameLogic = (function () {
   function craftAttachment(save, attId) {
     var att = DATA.attMap[attId];
     if (!att) return { ok: false, msg: '未知配件' };
+    if (!blueprintOpen(save, att.cost)) return { ok: false, msg: '蓝图还没解锁：先搞到配方里的半成品' };
     if (!canAfford(save, att.cost, 'semis')) return { ok: false, msg: '半成品不足' };
     if (att.matCost && !canAfford(save, att.matCost, 'materials')) {
       return { ok: false, msg: '原材料不足（瞄具都要精密棱镜，去周本打巨像）' };
@@ -447,6 +646,14 @@ var GameLogic = (function () {
     var d = DATA.dungeonMap[dungeonId];
     if (!d) return { ok: false, reason: '未知副本' };
     if (d.boss && !isBossDay(save)) return { ok: false, reason: '周本只在周六、周日开放' };
+    if (!dungeonUnlocked(save, dungeonId)) {
+      var miss = missingReqs(save, dungeonId);
+      var names = miss.map(function (id) { return DATA.dungeonMap[id].name; });
+      return {
+        ok: false, reason: '还没解锁：先通关 ' + names.slice(0, 2).join('、') +
+          (names.length > 2 ? ' 等 ' + names.length + ' 个副本' : ''), locked: true, miss: miss
+      };
+    }
     if (save.stamina < d.stamina) {
       return { ok: false, reason: '体力不足，需要 ' + d.stamina + ' 点（当前 ' + Math.floor(save.stamina) + '）' };
     }
@@ -572,7 +779,25 @@ var GameLogic = (function () {
     nextDay: nextDay,
     effDmg: effDmg,
     gunTierOf: gunTierOf,
-    gain: gain
+    gain: gain,
+    /* 护甲 */
+    addArmor: addArmor,
+    getArmor: getArmor,
+    wearArmor: wearArmor,
+    takeOffArmor: takeOffArmor,
+    armorBonus: armorBonus,
+    canCraftArmor: canCraftArmor,
+    craftArmor: craftArmor,
+    armorValue: armorValue,
+    salvageArmor: salvageArmor,
+    /* 蓝图 / 解锁 */
+    seenSemi: seenSemi,
+    markSeen: markSeen,
+    markSeenAll: markSeenAll,
+    blueprintOpen: blueprintOpen,
+    recipeUnknown: recipeUnknown,
+    dungeonUnlocked: dungeonUnlocked,
+    missingReqs: missingReqs
   };
 })();
 

@@ -226,6 +226,34 @@ console.log('[爆头判定]');
   Raid.close();
 }
 
+console.log('[护甲：减伤 / 抗控 / 鞋子]');
+{
+  const gun = GameLogic.resolveGun({ uid: 't7', id: 'anvil', optic: 'reddot', stab: 'brake' });
+  Raid.start('d2', gun, () => { }, {
+    talent: { lvl: 1, maxHp: 120, speedMul: 1, regen: 0 },
+    armor: { dr: 0.5, ctrl: 0.6, spd: 0.1 }
+  });
+  const st = Raid._state();
+  ok(st && st.armor && Math.abs(st.armor.dr - 0.5) < 1e-9, '护甲减伤传进副本', st && st.armor && st.armor.dr);
+  ok(st && Math.abs(st.armor.ctrl - 0.6) < 1e-9, '护甲抗控传进副本');
+  ok(st && Math.abs(st.armor.spd - 0.1) < 1e-9, '鞋子移速传进副本');
+  ok(st && st.talent.speedMul > 1.09, '鞋子加成叠到移动速度上', st && st.talent.speedMul);
+  // 减伤直接看数值：hp 变化应该只有一半
+  st.player.hp = 100;
+  const raw = 40;
+  const before = st.player.hp;
+  st.player.hp = before;
+  // 通过内部接口触发一次受击（如果没暴露就跳过数值断言）
+  if (typeof Raid._hurt === 'function') {
+    Raid._hurt(raw);
+    ok(Math.abs((before - st.player.hp) - raw * 0.5) <= 1, '50% 减伤后只掉一半血', (before - st.player.hp));
+  }
+  // 上限钳制
+  Raid.start('d2', gun, () => { }, { armor: { dr: 5, ctrl: 5, spd: 5 } });
+  const st2 = Raid._state();
+  ok(st2.armor.dr === 0.6 && st2.armor.ctrl === 0.75 && st2.armor.spd === 0.3, '护甲数值有上限钳制');
+}
+
 console.log('[地形与跳跃]');
 {
   const gun = GameLogic.resolveGun({ uid: 't6', id: 'anvil', optic: 'reddot', stab: 'brake' });

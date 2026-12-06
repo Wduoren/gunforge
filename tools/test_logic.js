@@ -83,7 +83,10 @@ let guard = 0;
 while (!G.isBossDay(s2) && guard++ < 10) G.nextDay(s2);
 ok(G.isBossDay(s2) === true, '推进到周末');
 ok(G.weekdayName(s2) === '周六', '第 2 天是周六', G.weekdayName(s2));
-ok(G.canEnter(s2, 'boss').ok === true, '周末可以挑战周本');
+ok(G.canEnter(s2, 'boss').ok === false, '周本要先通关前置副本');
+  DATA.dungeons.forEach(function (d) { if (!d.boss) s2.cleared[d.id] = 1; });
+  s2.cleared.boss_low = 1;
+  ok(G.canEnter(s2, 'boss').ok === true, '前置齐了周末可以挑战周本');
 s2.stamina = 10;
 ok(G.canEnter(s2, 'boss').ok === false, '体力不足被拒绝');
 
@@ -278,9 +281,9 @@ section('兑换码');
   ok(G.redeemCode(c, 'NOT-A-CODE').ok === false, '无效兑换码会被拒绝');
   const r1 = G.redeemCode(c, '  gun-forge  ');
   ok(r1.ok === true, '大小写 / 空格 / 连字符都能识别');
-  ok(r1.reward.mats === 100 && r1.reward.semis === 100 && r1.reward.atts === 100, '全物品各 +100');
-  ok(c.materials.scrap === 100 && c.semis.barrel === 100 && c.attachments.reddot === 100, '物品确实进了背包', c.materials.scrap);
-  ok(c.coal === 100 && r1.reward.coal === 100, '煤块 +100');
+  ok(r1.reward.mats === 999 && r1.reward.semis === 999 && r1.reward.atts === 5, '全解锁礼包：材料 / 半成品拉满');
+  ok(c.materials.scrap === 999 && c.semis.barrel === 999 && c.attachments.reddot === 5, '物品确实进了背包', c.materials.scrap);
+  ok(c.coal === 999 && r1.reward.coal === 999, '煤块拉满');
   ok(c.guns.length === g0 + 9, '解锁了全部枪械', c.guns.length);
   const ids = c.guns.map(g => g.id);
   ok(new Set(ids).size === ids.length, '枪械不会重复发放');
@@ -288,7 +291,7 @@ section('兑换码');
   // 可重复使用：再兑一次只发物品，不再发枪
   const r2 = G.redeemCode(c, 'GUNFORGE');
   ok(r2.ok === true && r2.reward.guns === 0, '可重复兑换，但不会重复发枪');
-  ok(c.materials.scrap === 200, '第二次照样给材料', c.materials.scrap);
+  ok(c.materials.scrap === 999, '第二次照样给材料（保持全拥有）', c.materials.scrap);
   ok(c.codes.GUNFORGE === 2, '次数累加', c.codes.GUNFORGE);
   // 一次性码
   const once = G.newSave();
@@ -304,6 +307,90 @@ section('兑换码');
   ok(!!old.codes && G.redeemCode(old, 'COALMAN').ok === true, '老存档迁移后能兑换');
 }
 
+/* ============================================================
+ * 护甲 / 蓝图 / 副本解锁
+ * ============================================================ */
+section('护甲');
+
+(function armorCheck() {
+  const sv = G.newSave();
+  ok(DATA.armors.length === 15, '15 件护甲 / 鞋', DATA.armors.length);
+  ok(DATA.armors.filter(a => a.slot === 'boots').length === 5, '每档一双鞋');
+  ok(DATA.armors.filter(a => a.slot === 'body').length === 10, '每档两件护甲');
+  ok(DATA.armors.every(a => a.dr > 0 && a.recipe && Object.keys(a.recipe).length >= 2), '每件都有减伤和配方');
+  ok(['plate', 'padding', 'weave', 'damper', 'shellframe'].every(id => DATA.semiMap[id]), '护甲专用半成品齐全');
+
+  // 蓝图未解锁时不能组装
+  ok(G.canCraftArmor(sv, 'guard1') === false, '没材料时做不了护甲');
+  sv.semis.plate = 10; sv.semis.rivet = 10; sv.semis.padding = 10;
+  G.markSeen(sv, 'plate');
+  ok(G.canCraftArmor(sv, 'guard1') === true, '有了材料就能组装');
+  const made = G.craftArmor(sv, 'guard1');
+  ok(made.ok === true && sv.armors.length === 1, '组装出一件护甲');
+  ok(['worn', 'std', 'fine'].indexOf(made.quality) >= 0, '护甲也有品质', made.quality);
+
+  const uid = sv.armors[0].uid;
+  ok(G.armorBonus(sv).dr === 0, '没穿身上不算减伤');
+  const w = G.wearArmor(sv, uid);
+  ok(w.ok === true && G.armorBonus(sv).dr > 0, '穿上后开始有减伤', G.armorBonus(sv).dr);
+  ok(G.armorBonus(sv).ctrl > 0, '穿上后开始有抗控');
+
+  // 同槽位换装：新护甲顶掉旧的
+  const made2 = G.craftArmor(sv, 'ward1');
+  G.wearArmor(sv, made2.uid);
+  ok(sv.worn.body === made2.uid, '同槽位自动换下旧的');
+  ok(G.takeOffArmor(sv, 'body').ok === true && sv.worn.body === null, '可以脱下来');
+
+  // 拆解返还原材料
+  const back = G.salvageArmor(sv, made2.uid);
+  ok(back.ok === true && Object.keys(back.back).length > 0, '拆解返还原材料', JSON.stringify(back.back));
+  ok(sv.armors.length === 1, '拆解后从背包移除');
+
+  // 鞋子的移速加成
+  const bsv = G.newSave();
+  bsv.semis.plate = 10; bsv.semis.rivet = 10;
+  const boot = G.craftArmor(bsv, 'boot1');
+  G.wearArmor(bsv, boot.uid);
+  ok(G.armorBonus(bsv).spd > 0, '鞋提供移速加成', G.armorBonus(bsv).spd);
+})();
+
+section('蓝图');
+
+(function bpCheck() {
+  const sv = G.newSave();
+  ok(G.blueprintOpen(sv, DATA.gunMap.anvil.recipe) === false, '初始图纸是锁着的');
+  ok(G.recipeUnknown(sv, DATA.gunMap.anvil.recipe).length > 0, '能算出还差几种半成品');
+  G.markSeen(sv, Object.keys(DATA.gunMap.anvil.recipe)[0]);
+  ok(G.blueprintOpen(sv, DATA.gunMap.anvil.recipe) === true, '见到任意一种半成品就解锁配方');
+  // 蓝图锁着时即使材料够也不能造
+  const sv2 = G.newSave();
+  const r = G.craftGun(sv2, 'anvil');
+  ok(r.ok === false && /蓝图/.test(r.msg), '蓝图未解锁时拒绝组装', r.msg);
+})();
+
+section('副本解锁');
+
+(function unlockCheck() {
+  const sv = G.newSave();
+  ok(G.dungeonUnlocked(sv, 'd1') === true, '第一关默认开放');
+  ok(G.dungeonUnlocked(sv, 'd2') === false, '更高一档默认锁着');
+  ok(G.missingReqs(sv, 'd2').length > 0, '能列出缺哪些前置');
+  const chk = G.canEnter(sv, 'd2');
+  ok(chk.ok === false && chk.locked === true && /还没解锁/.test(chk.reason), '进不去并给出原因', chk.reason);
+
+  sv.cleared.d1 = 1;
+  ok(G.dungeonUnlocked(sv, 'd1b') === true, '通关基础本后进阶本开放');
+  ok(G.dungeonUnlocked(sv, 'd2') === false, '进阶本没打通，下一档还是锁的');
+  sv.cleared.d1b = 1;
+  ok(G.dungeonUnlocked(sv, 'd2') === true, '同档全通后下一档开放');
+
+  // 煤场不受限（前期要能刷煤）
+  ok(G.dungeonUnlocked(G.newSave(), 'coal3') === true, '煤场不被解锁链卡住');
+})();
+
+/* ============================================================
+ * 老存档
+ * ============================================================ */
 newSaveCheck();
 function newSaveCheck() {
   const sv = G.newSave();

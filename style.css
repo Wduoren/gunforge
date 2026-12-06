@@ -908,3 +908,25 @@ kbd {
   .gun-craft-card { grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); }
   .gun-craft-card > div:last-child { grid-column: 1 / -1; flex-direction: row !important; align-items: center !important; justify-content: flex-end; }
 }
+
+/* ---------------- 护甲 / 蓝图 / 锁定副本（v0.13） ---------------- */
+.bp-locked {
+  display: flex; flex-direction: column; gap: 4px;
+  border: 1px dashed #2a3542; border-radius: 8px;
+  padding: 10px 12px; margin-bottom: 9px; background: rgba(12,17,23,.6);
+}
+.bp-locked b { color: #ffb02e; font-size: 12.5px; letter-spacing: .3px; }
+.bp-locked span { color: #6f7b8a; font-size: 11.5px; }
+.gun-craft-card.locked .gcc-art { opacity: .55; filter: grayscale(.5); }
+.sect-head {
+  display: flex; align-items: baseline; gap: 12px;
+  margin: 30px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
+.sect-head > b { font-size: 15px; letter-spacing: .5px; }
+.sect-head > span { color: var(--muted); font-size: 12px; }
+.sect-head .hl { color: var(--amber); font-family: var(--mono); font-weight: 600; }
+.armorbar { margin-bottom: 18px; }
+.armor-card .gcard-art { max-height: 190px; overflow: hidden; }
+.armor-card .gcard-art .gthumb { max-width: 320px; }
+.drow-lock { margin-top: 5px; font-size: 11px; color: #ff9a5a; }
+.drow-lock b { color: #ffc35a; font-weight: 600; }
