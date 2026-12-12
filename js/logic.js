@@ -210,7 +210,7 @@ var GameLogic = (function () {
     }
     if (def.maxFurnace) {
       save.furnace.lvl = DATA.furnace.maxLevel;
-      save.furnace.temp = Math.min(DATA.furnace.ambient, DATA.furnace.levels[DATA.furnace.maxLevel - 1].maxTemp);
+      save.furnace.temp = DATA.furnace.ambient;   // 满级炉子也只是"冷炉"，煤还得自己加
       save.furnace.t = 0;
     }
     save.codes[def.code] = used + 1;

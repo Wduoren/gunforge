@@ -1,4 +1,4 @@
-﻿/**
+/**
  * GUNFORGE 真 3D 渲染器（three.js 内联版）
  * ------------------------------------------------------------------
  * 只负责「世界」：地板、墙体、敌人、技能预警、敌方弹丸。
@@ -121,6 +121,7 @@
     this.texCache = {};
     this.shadowTex = this._makeShadowTex();
     this.enemyPool = {};
+    this.shadowPool = {};
     this.telegraphPool = [];
     this.shotPool = [];
   }
@@ -215,13 +216,10 @@
   };
 
   Scene3D.prototype.render = function (scene) {
-    try { return this._render(scene); } catch (err) {
-      if (!this._errShown) {
-        this._errShown = true;
-        var tip = document.getElementById('hudTip');
-        if (tip) tip.textContent = '3D ERR: ' + (err && err.message ? err.message : err);
-        if (window.console) console.error(err);
-      }
+    try { this._render(scene); } catch (err) {
+      if (this._errShown) return;
+      this._errShown = true;
+      if (window.console) console.error('[3D]', err);
     }
   };
 
@@ -265,7 +263,6 @@
         this.enemyPool[id] = node;
         this.scene.add(node);
       }
-      if (node.userData.matKey !== undefined) { /* noop */ }
       var frame = (e.frame || 0) % sprite.frames.length;
       var flashOn = (e.flash || 0) > 0.5;
       var mat = this.enemyMat(sprite, frame, flashOn);
@@ -277,24 +274,23 @@
       var fade = e.fade === undefined ? 1 : e.fade;
       node.material.opacity = fade <= 0 ? 0 : fade;
       node.visible = fade > 0.03;
-      // 死亡下沉：height 已在逻辑里缩，脚底高度也跟着降
-      if (e.dead) node.position.y = (e.z || 0) + hgt * 0.5;
-      // 影子
-      if (!e.__shadow) {
-        var shMat = new T.SpriteMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.5 });
-        var sh = new T.Sprite(shMat);
-        sh.scale.set(Math.max(0.55, wid * 1.05), Math.max(0.32, wid * 0.45), 1);
-        sh.position.set(e.x, (e.z || 0) + 0.02, e.y);
+      // 影子（按敌人 id 池化，敌人消失时一起回收）
+      var sh = this.shadowPool[id];
+      if (!sh) {
+        sh = new T.Sprite(new T.SpriteMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
+        this.shadowPool[id] = sh;
         this.scene.add(sh);
-        e.__shadow = sh;
-      } else {
-        e.__shadow.position.set(e.x, (e.z || 0) + 0.02, e.y);
-        e.__shadow.material.opacity = 0.5 * fade;
-        e.__shadow.visible = fade > 0.03;
       }
+      sh.scale.set(Math.max(0.55, wid * 1.05), Math.max(0.32, wid * 0.45), 1);
+      sh.position.set(e.x, (e.z || 0) + 0.02, e.y);
+      sh.material.opacity = 0.5 * fade;
+      sh.visible = fade > 0.03;
     }
     for (var k in this.enemyPool) {
-      if (!live[k]) { this.scene.remove(this.enemyPool[k]); delete this.enemyPool[k]; }
+      if (live[k]) continue;
+      this.scene.remove(this.enemyPool[k]);
+      delete this.enemyPool[k];
+      if (this.shadowPool[k]) { this.scene.remove(this.shadowPool[k]); delete this.shadowPool[k]; }
     }
 
     /* ---- 技能预警：贴地圆环 ---- */
@@ -334,12 +330,19 @@
       var py = sh.y0 + (sh.y1 - sh.y0) * t2;
       var sz = sh.size || 1;
       var sp = this.shotPool[su];
-      if (!sp) {
-        var stex = new T.CanvasTexture(circleTexture(sh.color || '#b6ff6a'));
+      var col = sh.color || '#b6ff6a';
+      if (!this.shotTex) this.shotTex = {};
+      if (!this.shotTex[col]) {
+        var stex = new T.CanvasTexture(circleTexture(col));
         stex.colorSpace = T.SRGBColorSpace;
-        sp = new T.Sprite(new T.SpriteMaterial({ map: stex, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+        this.shotTex[col] = new T.SpriteMaterial({ map: stex, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+      }
+      if (!sp) {
+        sp = new T.Sprite(this.shotTex[col]);
         this.shotPool.push(sp);
         this.scene.add(sp);
+      } else if (sp.material !== this.shotTex[col]) {
+        sp.material = this.shotTex[col];
       }
       sp.visible = true;
       sp.position.set(px, (sh.h || 1) + Math.sin(t2 * Math.PI) * 0.45, py);
@@ -350,35 +353,6 @@
     for (var su2 = su; su2 < this.shotPool.length; su2++) this.shotPool[su2].visible = false;
 
     this.renderer.render(this.scene, this.camera);
-
-    if (/[?&]dbg3d=1/.test((typeof location !== 'undefined' && location.search) || '')) {
-      if (/[?&]glonly=1/.test((typeof location !== 'undefined' && location.search) || '')) {
-        var cv2 = document.getElementById('raidCanvas');
-        if (cv2) cv2.style.display = 'none';
-      }
-      var dbg = document.getElementById('dbg3d');
-      if (!dbg) {
-        dbg = document.createElement('div');
-        dbg.id = 'dbg3d';
-        dbg.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;color:#7ef;font:12px/1.5 Consolas,monospace;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:4px;white-space:pre';
-        document.body.appendChild(dbg);
-      }
-      dbg.textContent = 'W' + this.W + ' H' + this.H +
-        ' | cam ' + this.camera.position.x.toFixed(1) + ',' + this.camera.position.y.toFixed(1) + ',' + this.camera.position.z.toFixed(1) +
-        ' | yaw ' + this.camera.rotation.y.toFixed(2) + ' pitch ' + this.camera.rotation.x.toFixed(2) +
-        ' | calls ' + this.renderer.info.render.calls +
-        ' tri ' + this.renderer.info.render.triangles +
-        ' | lv ' + this.levelGroup.children.length + (function () {
-          try {
-            var c2 = document.getElementById('raidCanvas');
-            var g2 = c2.getContext('2d');
-            var px = g2.getImageData(40, 40, 1, 1).data;
-            var px2 = g2.getImageData(750, 450, 1, 1).data;
-            return ' | ov(40,40)=' + px.join(',') + ' ov(mid)=' + px2.join(',') +
-              ' css=' + c2.clientWidth + 'x' + c2.clientHeight + ' bmp=' + c2.width + 'x' + c2.height;
-          } catch (e) { return ' | ov err ' + e.message; }
-        })();
-    }
   };
 
   global.Scene3D = Scene3D;

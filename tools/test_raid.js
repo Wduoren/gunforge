@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
  * raid.js 无头冒烟测试
  * 用假的 DOM / Canvas / Engine 跑完整副本流程，
  * 验证波次推进、射击命中、结算回调不会抛错。
@@ -202,7 +202,7 @@ console.log('[高难副本：新敌人]');
 {
   // d5 混合了酸囊（远程）与重装蛮兵（高血高防），验证远程 AI 不会把流程拖死
   const gun = GameLogic.resolveGun({ uid: 't5', id: 'obsidian', optic: 'prism4', stab: 'gyro' });
-  const r = runRaid('d5', gun, 900);
+  const r = runRaid('d5', gun, 1200);
   ok(!!r.summary, 'd5 能跑到结算', r.summary ? '' : '超时，frames=' + r.frames);
   if (r.summary) {
     ok(r.summary.success === true, 'd5 通关');

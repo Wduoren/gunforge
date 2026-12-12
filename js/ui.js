@@ -85,7 +85,6 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
 
   function tierColor(t) { return DATA.rarityColor(t || 1); }
 
-  function semiName(id) { return DATA.semiMap[id] ? DATA.semiMap[id].name : id; }
 
   function matChip(id, amount, have, bag) {
     var m = DATA.matMap[id] || DATA.semiMap[id] || DATA.attMap[id];
@@ -1183,7 +1182,7 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       return;
     }
     var r = GameLogic.finishRaid(save, res.dungeonId, res.success, res.kills, null,
-      res.elites || 0, !!res.bossKilled, null, res.affix || null);
+      res.elites || 0, !!res.bossKilled, res.seenEnemies || null, res.affix || null);
     // 枪械熟练度：把这局各枪的击杀记进存档
     var mg = [];
     if (res.killsByGun) {

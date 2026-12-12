@@ -917,6 +917,7 @@ var Raid = (function () {
 
   function addEnemy(type, x, y) {
     var base = DATA.enemies[type];
+    (st.seenEnemies || (st.seenEnemies = {}))[type] = 1;   // 图鉴：刷到过就算见过
     var tier = st.d.tier;
     var isBoss = type === 'boss' || type === 'warden';
     var hpMul = isBoss ? 1 : (1 + (tier - 1) * 0.55);
@@ -1671,6 +1672,7 @@ var Raid = (function () {
       bossKilled: !!st.bossKilled,
       affix: st.affix || null,
       killsByGun: st.killsByGun || {},
+    seenEnemies: Object.keys(st.seenEnemies || {}),
       streakMax: st.streakMax || 0,
       time: st.time
     };

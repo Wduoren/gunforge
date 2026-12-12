@@ -26,19 +26,18 @@ node tools/bili-cdp.cjs close                         # 关窗口（登录态留
 - 删除：`node tools/bili.cjs delete <dyn_id_str> --yes`（走 cookie 文件那条路，或直接在动态右上角「…」→ 删除）。
 
 <details>
-<summary>备选方案：手工给 Cookie</summary>
+<summary>说明：脚本已经收敛</summary>
 
-仓库里还留着零依赖脚本 `tools/bili.cjs`，用浏览器 Cookie 走同一套接口：
+v0.21 起只保留两个脚本（其余上传/表单脚本已删）：
 
 ```bash
-node tools/bili.cjs whoami                        # 只检查登录态，不发文
-node tools/bili.cjs post "文案"                    # 预览（默认不发）
-node tools/bili.cjs post "文案" --yes              # 真的发出去
-node tools/bili.cjs post --file post.txt --yes     # 从文件读文案
-node tools/bili.cjs delete <dyn_id_str> --yes      # 删一条动态
+node tools/bili-cdp.cjs launch     # 起专用窗口并登录
+node tools/bili-cdp.cjs status     # 看登录态
+node tools/bili-post.cjs --file post.txt --yes   # 发一条动态
+node tools/bili-cdp.cjs close      # 关窗口
 ```
 
-凭据写在 `gunforge/tools/.bili-cookie.json`（`SESSDATA` / `bili_jct` / `DedeUserID`，已进 `.gitignore`）。Cookie 等价于账号登录态，最稳的是用小号，用完就在 B 站「退出所有设备」。
+登录态只存在 `gunforge/.bili-profile/`（已进 `.gitignore`），Cookie 不落盘到仓库、也不写进聊天记录。
 </details>
 
 **风险提示**：脚本走网页接口，触发风控会返回 `-352`（风控校验）或 `-101`（未登录），隔一阵再试；目前只支持**纯文本动态**。
