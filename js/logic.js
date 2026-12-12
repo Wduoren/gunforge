@@ -24,6 +24,7 @@ var GameLogic = (function () {
       armors: [],
       worn: { body: null, boots: null },   // 身上穿的两件（护甲 / 鞋）
       seenSemis: {},           // 见过的半成品（蓝图解锁用）
+      mastery: {},             // 枪械熟练度：{ gunId: 击杀数 }
       uidSeq: 1,
       stats: { raids: 0, clears: 0, kills: 0, crafts: 0, salvaged: 0, elites: 0, semis: 0, armors: 0, assembled: 0 },
       talent: { lvl: 1, xp: 0 },
@@ -63,6 +64,7 @@ var GameLogic = (function () {
     if (typeof save.coal !== 'number') save.coal = 0;
     if (!save.cleared || typeof save.cleared !== 'object') save.cleared = {};
     if (!save.armors) save.armors = [];
+    if (!save.mastery || typeof save.mastery !== 'object') save.mastery = {};
     (save.armors || []).forEach(function (a) {
       if (!a.q) a.q = 'std';
     });
@@ -313,8 +315,85 @@ var GameLogic = (function () {
   }
 
   /* 身上这套装备的总减伤 / 抗控 / 移速加成（品质也乘进去） */
+  /* 护甲套装：同档位的护甲 + 鞋凑齐给额外加成 */
+  function armorSetInfo(save) {
+    var out = { tier: 0, count: 0, name: '', two: null, three: null, active: null, bonus: { dr: 0, ctrl: 0, spd: 0 } };
+    if (!save || !save.worn) return out;
+    var counts = {};
+    var best = 0;
+    ['body', 'boots'].forEach(function (slot) {
+      var uid = save.worn[slot];
+      if (!uid) return;
+      var inst = getArmor(save, uid);
+      if (!inst) return;
+      var base = DATA.armorMap[inst.id];
+      if (!base) return;
+      counts[base.tier] = (counts[base.tier] || 0) + 1;
+      if (base.tier > best) best = base.tier;
+    });
+    var tier = 0, count = 0;
+    Object.keys(counts).forEach(function (t) {
+      // 取件数最多（同件数取高档）的那个档位
+      var n = counts[t], tt = parseInt(t, 10);
+      if (n > count || (n === count && tt > tier)) { count = n; tier = tt; }
+    });
+    if (!tier || !count) return out;
+    var set = DATA.armorSetMap[tier];
+    out.tier = tier; out.count = count; out.name = set.name; out.two = set.two; out.three = set.three;
+    // 注意：目前身上只有 2 个槽（护甲 + 鞋），所以套装最多按 2 件算；
+    // three 保留给未来的「双护甲」扩展，先按 2 件生效。
+    // 只有凑齐 2 件才真正生效
+    if (count >= 2) {
+      out.active = set.two;
+      out.bonus = { dr: set.two.dr, ctrl: set.two.ctrl, spd: 0 };
+    }
+    return out;
+  }
+
+  /* ---------------- 枪械熟练度 ---------------- */
+  function masteryKills(save, gunId) {
+    return (save && save.mastery && save.mastery[gunId]) || 0;
+  }
+
+  /* 根据累计击杀算等级（1 起）与进度 */
+  function masteryInfo(save, gunId) {
+    var kills = masteryKills(save, gunId);
+    var M = DATA.mastery;
+    var lvl = 1, need = 0, prevNeed = 0;
+    for (var i = 0; i < M.killsPerLevel.length; i++) {
+      if (kills >= M.killsPerLevel[i]) { lvl = i + 2; prevNeed = M.killsPerLevel[i]; }
+    }
+    var maxed = lvl > M.maxLevel;
+    if (maxed) { lvl = M.maxLevel; need = M.killsPerLevel[M.killsPerLevel.length - 1]; prevNeed = need; }
+    else { need = M.killsPerLevel[Math.min(M.killsPerLevel.length - 1, lvl - 1)] || 0; }
+    return {
+      kills: kills, lvl: lvl, maxed: maxed,
+      need: need, prev: prevNeed,
+      dmgMul: 1 + (lvl - 1) * M.dmgPerLevel,
+      perkMul: 1 + (lvl - 1) * M.perkPerLevel,
+      progress: need > prevNeed ? (kills - prevNeed) / (need - prevNeed) : 1
+    };
+  }
+
+  /* 记击杀：返回升级信息（跨多级也支持） */
+  function masteryGain(save, gunId, kills) {
+    if (!save.mastery) save.mastery = {};
+    if (!gunId || !kills) return { lvl: masteryInfo(save, gunId).lvl, levels: 0 };
+    var before = masteryInfo(save, gunId).lvl;
+    save.mastery[gunId] = (save.mastery[gunId] || 0) + kills;
+    var after = masteryInfo(save, gunId).lvl;
+    return { gunId: gunId, lvl: after, levels: Math.max(0, after - before), kills: save.mastery[gunId] };
+  }
+
+  /* 给 raid 用的 {gunId: lvl} 表 */
+  function masteryMap(save) {
+    var out = {};
+    DATA.guns.forEach(function (g) { out[g.id] = masteryInfo(save, g.id).lvl; });
+    return out;
+  }
+
   function armorBonus(save) {
-    var out = { dr: 0, ctrl: 0, spd: 0, body: null, boots: null };
+    var out = { dr: 0, ctrl: 0, spd: 0, body: null, boots: null, set: null };
     if (!save || !save.worn) return out;
     ['body', 'boots'].forEach(function (slot) {
       var uid = save.worn[slot];
@@ -330,6 +409,13 @@ var GameLogic = (function () {
       out.spd += base.spd || 0;
       out[slot] = base;
     });
+    var setInfo = armorSetInfo(save);
+    if (setInfo.bonus) {
+      out.dr += setInfo.bonus.dr || 0;
+      out.ctrl += setInfo.bonus.ctrl || 0;
+      out.spd += setInfo.bonus.spd || 0;
+      out.set = setInfo;
+    }
     out.dr = Math.min(0.6, out.dr);
     out.ctrl = Math.min(0.75, out.ctrl);
     out.spd = Math.min(0.3, out.spd);
@@ -897,6 +983,11 @@ var GameLogic = (function () {
     wearArmor: wearArmor,
     takeOffArmor: takeOffArmor,
     armorBonus: armorBonus,
+    armorSetInfo: armorSetInfo,
+    masteryInfo: masteryInfo,
+    masteryGain: masteryGain,
+    masteryMap: masteryMap,
+    masteryKills: masteryKills,
     canCraftArmor: canCraftArmor,
     craftArmor: craftArmor,
     armorValue: armorValue,

@@ -271,6 +271,13 @@ var Raid = (function () {
     // 副本词缀：每局随机一条，风险与收益绑定
     st.affix = (opts && opts.affixObj) || DATA.rollAffix();
     st.maxAlive = Math.max(3, st.d.maxAlive + (st.affix.kind === 'alive' ? (st.affix.value || 0) : 0));
+    // 枪械熟练度：{gunId: lvl}，用于小幅加伤与放大特性
+    st.mastery = (opts && opts.mastery) || {};
+    st.killsByGun = {};
+    st.killMarkT = 0;
+    st.streak = 0;
+    st.streakT = 0;
+    st.streakMax = 0;
     st.player.hp = st.talent.maxHp;
     // 护甲：减伤 / 抗控 / 鞋子的移速加成（鞋子加成叠在天赋上）
     st.armor = {
@@ -532,6 +539,12 @@ var Raid = (function () {
     updateEnemies(dt);
     updateShots(dt);
     updateTelegraphs(dt);
+    // 击杀反馈 / 连杀计时
+    if (st.killMarkT > 0) st.killMarkT = Math.max(0, st.killMarkT - dt);
+    if (st.streakT > 0) {
+      st.streakT = Math.max(0, st.streakT - dt);
+      if (st.streakT === 0) st.streak = 0;
+    }
     updateShooting(dt);
     updateWeapon(dt);
     updateFx(dt);
@@ -1257,7 +1270,10 @@ var Raid = (function () {
       p.mark = Math.min(perk.max || 6, (p.mark || 0) + 1);
       p.markT = st.time;
     }
-    return perkMultiplier(perk, { since: st.shotGap, dist: h.dist, stack: p.stack, mark: p.mark });
+    var lvl = (st.mastery && st.mastery[st.gun.id]) || 1;
+    var pScale = 1 + (lvl - 1) * (DATA.mastery.perkPerLevel || 0);
+    var perkS = { kind: perk.kind, value: perk.value * pScale, window: perk.window, gap: perk.gap, range: perk.range, max: perk.max };
+    return perkMultiplier(perkS, { since: st.shotGap, dist: h.dist, stack: p.stack, mark: p.mark });
   }
 
   function fire() {
@@ -1352,6 +1368,8 @@ var Raid = (function () {
       var h = hits[k];
       h.index = k;
       var dmg = g.dmg;
+      var mLvl = (st.mastery && st.mastery[g.id]) || 1;
+      if (mLvl > 1) dmg *= 1 + (mLvl - 1) * (DATA.mastery.dmgPerLevel || 0);
       if (g.style === 'shotgun') {
         if (h.dist > 12) dmg *= 0.4;
         else if (h.dist > 7) dmg *= 0.68;
@@ -1406,6 +1424,12 @@ var Raid = (function () {
       e.dead = true;
       e.deadT = 0;
       st.kills++;
+      st.killsByGun[st.gun.id] = (st.killsByGun[st.gun.id] || 0) + 1;
+      st.killMarkT = 0.34;
+      st.lastKillElite = !!e.elite;
+      st.streak = (st.streakT > 0) ? (st.streak + 1) : 1;
+      st.streakT = 2.6;
+      if (st.streak > (st.streakMax || 0)) st.streakMax = st.streak;
       st.stallT = 0;
       if (e.elite) st.elites = (st.elites || 0) + 1;
       Sound.kill();
@@ -1492,6 +1516,12 @@ var Raid = (function () {
   }
 
   function updateHUD() {
+    if (!el.killPop) el.killPop = $('killPop');
+    if (el.killPop) {
+      var on = st.killMarkT > 0;
+      el.killPop.className = 'killpop' + (on ? ' on' : '') + (st.lastKillElite ? ' elite' : '');
+      if (on) el.killPop.innerHTML = '<b>击杀</b>' + (st.streak >= 2 ? '<i>×' + st.streak + ' 连杀</i>' : '');
+    }
     var p = st.player;
     var maxHp = (st.talent && st.talent.maxHp) || DATA.playerHP;
     var pct = Math.max(0, p.hp / maxHp * 100);
@@ -1610,6 +1640,8 @@ var Raid = (function () {
       elites: st.elites || 0,
       bossKilled: !!st.bossKilled,
       affix: st.affix || null,
+      killsByGun: st.killsByGun || {},
+      streakMax: st.streakMax || 0,
       time: st.time
     };
     finish(summary);
@@ -1637,6 +1669,7 @@ var Raid = (function () {
     _aimHeight: aimHeight,
     _perkMultiplier: perkMultiplier,
     _currentSpread: currentSpread,
+    _applyDamage: applyDamage,
     _groundAt: groundAt
   };
 })();

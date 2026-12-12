@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
  * raid.js 无头冒烟测试
  * 用假的 DOM / Canvas / Engine 跑完整副本流程，
  * 验证波次推进、射击命中、结算回调不会抛错。
@@ -400,5 +400,29 @@ console.log('[枪械特性]');
   Raid.close();
 }
 
-if (failures) { console.log('失败 ' + failures + ' 项'); process.exit(1); }
-console.log('全部通过');
+console.log('');
+console.log('[熟练度 / 击杀反馈]');
+{
+  const msv = GameLogic.newSave();
+  msv.guns[0] = { uid: 'm1', id: 'anvil', q: 'std', optic: null, stab: null, muzzle: null };
+  const mgun = GameLogic.resolveGun(msv.guns[0]);
+  Raid.start('d1', [mgun], () => { }, {
+    talent: { lvl: 1, maxHp: 120, speedMul: 1, regen: 0 },
+    armor: { dr: 0, ctrl: 0, spd: 0 },
+    mastery: { anvil: 3 },
+    affixObj: { id: 'calm', name: '平稳', kind: 'none', dropMul: 1.15, xpMul: 1 }
+  });
+  const st = Raid._state();
+  ok(st.mastery.anvil === 3, '熟练度等级传进了副本');
+  ok(st.killsByGun && typeof st.killsByGun === 'object', '副本里有按枪统计的击杀表');
+  ok(st.killMarkT === 0 && st.streak === 0, '击杀提示初始为静止');
+  // 手动制造一次击杀，看统计与连杀是否走动
+  const e0 = { type: 'crawler', x: st.player.x + 1, y: st.player.y, z: 0, hp: 5, maxHp: 55, dead: false, radius: 0.42, height: 1, elite: false, def: 0, fade: 1 };
+  st.enemies.push(e0);
+  Raid._applyDamage(e0, 999, 1, false);
+  ok(st.killsByGun.anvil === 1, '击杀计入当前枪', JSON.stringify(st.killsByGun));
+  ok(st.killMarkT > 0 && st.streak === 1, '触发击杀提示与连杀');
+  Raid.close();
+}
+
+if (failures) { console.log('失败 ' + failures + ' 项'); process.exit(1); }console.log('全部通过');

@@ -150,6 +150,14 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
     }
     // 调试：?grant=1 静默兑一次全解锁礼包（截图 / 试玩用）
     if (params.get('grant')) GameLogic.redeemCode(save, 'GUNFORGE');
+    // 调试：?wearset=3 直接穿上一套同档护甲+鞋（验套装加成）
+    if (params.get('wearset')) {
+      var wT = Math.max(1, Math.min(5, parseInt(params.get('wearset'), 10) || 3));
+      var wBody = DATA.armors.filter(function (a) { return a.tier === wT && a.slot === 'body'; })[0];
+      var wBoot = DATA.armors.filter(function (a) { return a.tier === wT && a.slot === 'boots'; })[0];
+      if (wBody) GameLogic.wearArmor(save, GameLogic.addArmor(save, wBody.id, 'fine').uid);
+      if (wBoot) GameLogic.wearArmor(save, GameLogic.addArmor(save, wBoot.id, 'fine').uid);
+    }
     // 调试：?affix=swift 强制本局词缀（截图 / 自测）
     if (params.get('affix') && DATA.affixMap[params.get('affix')]) forceAffix = DATA.affixMap[params.get('affix')];
     // 调试：直接落到某个页面 / 制造标签
@@ -220,6 +228,13 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
           setTimeout(function () {
             try { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); } catch (e) { }
           }, 1400);
+        }
+        // 截图用：?killpop=1 点亮击杀提示（直接改副本状态，由 HUD 自己渲染）
+        if (params.get('killpop')) {
+          setTimeout(function () {
+            var st = Raid._state ? Raid._state() : null;
+            if (st) { st.killMarkT = 6; st.streak = 3; st.streakT = 6; st.lastKillElite = false; }
+          }, 1500);
         }
       }, 60);
       return;
@@ -1009,6 +1024,7 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       ' · 移速 <b class="hl">+' + Math.round(bonus.spd * 100) + '%</b></span></div>' +
       '<div class="equipbar armorbar">' + armorSlotPart('body') + '<i class="sep"></i>' + armorSlotPart('boots') +
       '<span class="equipbar-hint">护甲 / 鞋各一个槽位</span></div>' +
+      setBanner(bonus.set) +
       '<div class="arsenal-grid">' + armorCards + '</div>' +
 
       '<div class="sect-head"><b>枪械</b><span>两把枪出手前可切换，三槽位改装</span></div>' +
@@ -1017,6 +1033,32 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       '<div style="margin-top:26px"><div class="side-title"><span>闲置配件</span>' +
       '<b style="color:var(--amber);font-family:var(--mono)">' + DATA.attachments.reduce(function (n, a) { return n + GameLogic.count(save.attachments, a.id); }, 0) + '</b></div>' +
       '<div class="dc-mats">' + atts + '</div></div>';
+  }
+
+  /* 护甲套装：同档的护甲 + 鞋各一件 */
+  function setBanner(s) {
+    if (!s || !s.count) {
+      return '<div class="setbar"><b>套装</b><span>同档的护甲 + 鞋各一件，凑齐给额外减伤 / 抗控</span></div>';
+    }
+    var b = s.bonus || {};
+    return '<div class="setbar on"><b>' + esc(s.name) + '</b>' +
+      '<em>' + s.count + ' / 2</em>' +
+      '<span>减伤 +' + Math.round((b.dr || 0) * 100) + '% · 抗控 +' + Math.round((b.ctrl || 0) * 100) + '%' +
+      '</span></div>';
+  }
+
+  /* 枪械熟练度一行 */
+  function masteryLine(gunId) {
+    var m = GameLogic.masteryInfo(save, gunId);
+    if (!m) return '';
+    var pct = m.maxed ? 100 : Math.min(100, m.kills / m.need * 100);
+    return '<div class="masteryline">' +
+      '<div class="ml-top"><b>熟练度 Lv.' + m.lvl + '</b>' +
+      '<span>' + (m.maxed ? '已满级' : m.kills + ' / ' + m.need + ' 击杀') +
+      ' · 伤害 +' + ((m.dmgMul - 1) * 100).toFixed(1) + '%' +
+      ' · 特性 +' + ((m.perkMul - 1) * 100).toFixed(0) + '%</span></div>' +
+      '<div class="bar-track ml-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '</div>';
   }
 
   function armorSlotPart(slot) {
@@ -1099,6 +1141,7 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       bar('控枪', (16 - g.recoil) / 15 * 100, g.recoil.toFixed(1)) +
       bar('散布', Math.max(2, 100 - g.spread * 12), g.spread.toFixed(2) + '°') +
       '</div>' +
+      masteryLine(inst.id) +
       '<div class="slots">' + slotHtml + '</div>' +
       '<div class="gcard-foot">' + mainBtn + subBtn +
       '<span class="spacer"></span>' +
@@ -1125,6 +1168,7 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
     Raid.start(id, guns, onRaidEnd, {
       talent: GameLogic.talentBonus(save),
       armor: GameLogic.armorBonus(save),
+      mastery: GameLogic.masteryMap(save),
       affixObj: forceAffix
     });
   }
@@ -1140,6 +1184,15 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
     }
     var r = GameLogic.finishRaid(save, res.dungeonId, res.success, res.kills, null,
       res.elites || 0, !!res.bossKilled, null, res.affix || null);
+    // 枪械熟练度：把这局各枪的击杀记进存档
+    var mg = [];
+    if (res.killsByGun) {
+      Object.keys(res.killsByGun).forEach(function (gid) {
+        var r2 = GameLogic.masteryGain(save, gid, res.killsByGun[gid]);
+        if (r2 && r2.levels) mg.push({ gun: gid, lvl: r2.lvl, kills: r2.kills });
+      });
+    }
+    r.masteryUp = mg;
     lastDungeon = res.dungeonId;
     persist();
     renderChrome();
@@ -1196,6 +1249,24 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
         ' · 回血 ' + bonus.regen.toFixed(2) + '/s）</div>' : '') +
       '</div>';
 
+    // 枪械熟练度：这局每把枪的击杀与升级
+    var mRows = [];
+    if (res.killsByGun) {
+      Object.keys(res.killsByGun).forEach(function (gid) {
+        var g = DATA.gunMap[gid];
+        if (!g) return;
+        var info = GameLogic.masteryInfo(save, gid);
+        var up = (r.masteryUp || []).filter(function (x) { return x.gun === gid; })[0];
+        mRows.push('<div class="xprow"><b>' + esc(g.name) + '</b>' +
+          '<span>击杀 +' + res.killsByGun[gid] + ' · Lv.' + info.lvl +
+          (info.maxed ? ' 已满' : ' · ' + info.kills + ' / ' + info.need) + '</span></div>' +
+          (up ? '<div class="lvup">熟练度升级！<b>Lv.' + up.lvl + '</b>（伤害 +' +
+            ((info.dmgMul - 1) * 100).toFixed(1) + '% · 特性 +' + ((info.perkMul - 1) * 100).toFixed(0) + '%）</div>' : ''));
+      });
+    }
+    var masteryHtml = mRows.length
+      ? '<div class="p-sec"><div class="p-sec-title">枪械熟练度</div>' + mRows.join('') + '</div>' : '';
+
     overlay.innerHTML = '<div class="panel">' +
       '<div class="result-big ' + (res.success ? 'ok' : 'no') + '">' + (res.success ? '副本完成' : '挑战失败') + '</div>' +
       '<div class="p-sub">' + esc(d.name) + ' · 清空 ' + d.waves.length + ' 波' +
@@ -1207,7 +1278,7 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       '<span>用时 <b>' + timeStr + '</b></span>' +
       '<span>体力 <b>' + Math.floor(save.stamina) + ' / ' + DATA.staminaMax + '</b></span>' +
       '</div>' +
-      lootHtml + xpHtml + note +
+      lootHtml + xpHtml + masteryHtml + note +
       '<div class="p-actions">' +
       '<button class="btn" id="rsBack">返回基地</button>' +
       '<button class="btn primary" id="rsRetry">再来一次</button>' +
@@ -1651,6 +1722,9 @@ var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
       '<li><b>煤场</b>：突袭页的「燃料副本」只产煤块，不产原材料；越难的煤场一次给得越多（6~9 / 14~19 / 24~32）。</li>' +
       '<li><b>兑换码</b>：顶栏「兑换」输入兑换码，不区分大小写、空格和连字符都能省。' +
       '有的码可以反复兑换，有的只能用一次（会记在面板下方的兑换记录里）。</li>' +
+      '<li><b>护甲套装</b>：同档的护甲 + 鞋各穿一件就触发套装，额外给减伤 / 抗控（军械库护甲区顶部会显示当前套装）。</li>' +
+      '<li><b>枪械熟练度</b>：每把枪按击杀数单独升级（Lv.1~5），每级 +1.2% 伤害、特性强度 +5%；枪卡和结算面板都能看到进度。</li>' +
+      '<li><b>击杀手感</b>：打死的瞬间准心下方会跳「击杀」，2.6 秒内连续击杀会显示「×N 连杀」，精英的字更亮。</li>' +
       '<li><b>灵敏度</b>：顶栏 ⚙ 里调鼠标灵敏度与开镜灵敏度倍率，随时可改。</li>' +
       '</ul>' +
       '<div class="p-sec"><div class="p-sec-title">操作</div>' +

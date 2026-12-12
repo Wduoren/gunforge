@@ -223,6 +223,33 @@ section('护甲与蓝图');
   nav('raid');
 }
 
+section('套装 / 熟练度 / 击杀反馈');
+{
+  // 套装：穿上同档两件后，军械库该出现套装横幅
+  const sv2 = GameLogic.newSave();
+  const g3 = DATA.armors.filter(a => a.tier === 3 && a.slot === 'body')[0];
+  const b3 = DATA.armors.filter(a => a.tier === 3 && a.slot === 'boots')[0];
+  const i1 = GameLogic.addArmor(sv2, g3.id, 'fine');
+  const i2 = GameLogic.addArmor(sv2, b3.id, 'fine');
+  GameLogic.wearArmor(sv2, i1.uid);
+  GameLogic.wearArmor(sv2, i2.uid);
+  const bonus = GameLogic.armorBonus(sv2);
+  ok(bonus.set && bonus.set.active, '两件同档触发套装', JSON.stringify(bonus.set && bonus.set.name));
+
+  // 熟练度：给存档记一点击杀，军械库该显示熟练度
+  save.mastery = save.mastery || {};
+  save.mastery.sparrow = DATA.mastery.killsPerLevel[0];
+  nav('arsenal');
+  const ah = byId('content').innerHTML;
+  ok(ah.indexOf('熟练度 Lv.') >= 0, '枪卡显示熟练度');
+  ok(ah.indexOf('套装') >= 0, '护甲区显示套装行');
+  ok(GameLogic.masteryInfo(save, 'sparrow').lvl === 2, '击杀数换算成 Lv.2');
+
+  // 击杀反馈：结算面板的熟练度区块 & HUD 元素存在
+  ok(byId('killPop') !== undefined, 'HUD 有击杀提示容器');
+  nav('raid');
+}
+
 section('副本解锁提示');
 {
   const sv = GameLogic.newSave();

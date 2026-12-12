@@ -686,6 +686,30 @@ DATA.rollAffix = function (rand) {
   return DATA.affixes[i];
 };
 
+/* ---------------- 护甲套装（v0.19） ----------------
+ * 同档位的护甲 + 鞋凑齐算「套装」：2 件给一档加成，3 件（护甲+另一件护甲+鞋）给更强加成。
+ * 数值随档位线性放大，但单件本身仍然是最主要的收益。
+ */
+DATA.armorSets = [
+  { tier: 1, name: '拼装套装', two: { dr: 0.02, ctrl: 0.02 }, three: { dr: 0.035, ctrl: 0.03, spd: 0.015 } },
+  { tier: 2, name: '铆接套装', two: { dr: 0.025, ctrl: 0.025 }, three: { dr: 0.045, ctrl: 0.04, spd: 0.02 } },
+  { tier: 3, name: '陶瓷套装', two: { dr: 0.03, ctrl: 0.03 }, three: { dr: 0.055, ctrl: 0.05, spd: 0.025 } },
+  { tier: 4, name: '复合套装', two: { dr: 0.035, ctrl: 0.035 }, three: { dr: 0.065, ctrl: 0.06, spd: 0.03 } },
+  { tier: 5, name: '铱壳套装', two: { dr: 0.04, ctrl: 0.04 }, three: { dr: 0.075, ctrl: 0.07, spd: 0.035 } }
+];
+DATA.armorSetMap = {};
+DATA.armorSets.forEach(function (s) { DATA.armorSetMap[s.tier] = s; });
+
+/* ---------------- 枪械熟练度（v0.19） ----------------
+ * 只跟「用这把枪击杀」累计，升级小幅提高伤害与特性强度，避免跟品质/稀有度抢戏。
+ */
+DATA.mastery = {
+  maxLevel: 5,
+  killsPerLevel: [12, 30, 55, 85, 120],   // 升到 Lv2/3/4/5 所需的累计击杀
+  dmgPerLevel: 0.012,                     // 每级 +1.2% 伤害
+  perkPerLevel: 0.05                      // 每级特性强度 +5%
+};
+
 DATA.gunPerks = {
   sparrow: { id: 'steady', name: '底子扎实', kind: 'steady', value: 0.86, desc: '散布比同档枪小 14%，开镜也最快——原厂货唯一的优点。' },
   jaws: { id: 'cadence', name: '重锤节奏', kind: 'cadence', value: 0.38, window: 0.85, desc: '两发之间不超过 0.85 秒时，后一发伤害 +38%。' },
@@ -828,6 +852,17 @@ DATA.codexGroups = [
 
 /* 更新日志：从新到旧。v 版本号，tag 归类，items 条目 */
 DATA.changelog = [
+  {
+    v: 'v0.19', tag: '养成 / 战斗', title: '护甲套装、枪械熟练度、击杀反馈',
+    items: [
+      '护甲套装：同档的护甲 + 鞋各一件即触发，按档位给额外减伤 / 抗控（T3「陶瓷套装」+3% / +3%，T5「铱壳套装」+7.5% / +7%）',
+      '军械库护甲区顶部会显示当前套装与件数，没成套时提示还差什么',
+      '枪械熟练度：每把枪按「击杀数」单独升级（Lv.1~5，12/30/55/85/120 击杀），每级 +1.2% 伤害、特性强度 +5%',
+      '枪卡与结算面板都会显示熟练度进度条，升级时结算面板会单独提示',
+      '击杀反馈：击杀瞬间准心下方弹出「击杀」，2.6 秒内连续击杀显示「×N 连杀」，精英击杀文字更亮',
+      '调试参数新增 `?wearset=3`（直接穿一套同档护甲）、`?killpop=1`（点亮击杀提示，截图用）'
+    ]
+  },
   {
     v: 'v0.18', tag: '内容', title: '副本词缀',
     items: [

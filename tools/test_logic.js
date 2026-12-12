@@ -1,4 +1,4 @@
-﻿/* 纯逻辑层回归测试：node tools/test_logic.js */
+/* 纯逻辑层回归测试：node tools/test_logic.js */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -496,6 +496,57 @@ section('副本词缀');
   ok(sumBoost >= sumPlain, '词缀提升掉落量', sumPlain + ' → ' + sumBoost);
   ok(boosted.affix === 'swift', '结算里带上词缀 id', boosted.affix);
   ok(d1 && DATA.dungeonMap.d1.maxAlive > 0, '副本仍有 maxAlive 基准');
+}
+
+section('护甲套装 / 熟练度');
+{
+  ok(DATA.armorSets.length === 5, '5 档各有一套', DATA.armorSets.length);
+  ok(DATA.armorSets.every(function (s) { return s.name && s.two && s.three && s.two.dr > 0; }),
+    '套装都有名字与 2/3 件加成');
+  ok(DATA.armorSets[4].two.dr > DATA.armorSets[0].two.dr, '高档套装加成更高');
+  ok(DATA.mastery && DATA.mastery.maxLevel >= 3 && DATA.mastery.killsPerLevel.length >= 3,
+    '熟练度配置齐全');
+
+  const sa = G.newSave();
+  ok(G.armorSetInfo(sa).count === 0, '没穿甲时套装件数为 0');
+  const g3 = DATA.armors.filter(function (a) { return a.tier === 3 && a.slot === 'body'; })[0];
+  const b3 = DATA.armors.filter(function (a) { return a.tier === 3 && a.slot === 'boots'; })[0];
+  const a1 = G.addArmor(sa, g3.id, 'fine');
+  const a2 = G.addArmor(sa, b3.id, 'fine');
+  G.wearArmor(sa, a1.uid);
+  const onePc = G.armorSetInfo(sa);
+  ok(onePc.count === 1 && !onePc.active, '只穿一件不算套装');
+  const before = G.armorBonus(sa).dr;
+  G.wearArmor(sa, a2.uid);
+  const info = G.armorSetInfo(sa);
+  ok(info.count === 2 && info.active && info.tier === 3, '两件同档触发套装', info.name);
+  const after = G.armorBonus(sa).dr;
+  ok(after > before, '套装额外加减伤', before.toFixed(3) + ' → ' + after.toFixed(3));
+  ok(G.armorBonus(sa).set && G.armorBonus(sa).set.name === info.name, 'armorBonus 带上套装信息');
+
+  // 跨档：多数的档位优先
+  const mix = G.newSave();
+  const g1 = DATA.armors.filter(function (a) { return a.tier === 1 && a.slot === 'body'; })[0];
+  G.wearArmor(mix, G.addArmor(mix, g1.id, 'std').uid);
+  G.wearArmor(mix, G.addArmor(mix, b3.id, 'std').uid);
+  ok(G.armorSetInfo(mix).count === 1 && !G.armorSetInfo(mix).active, '不同档的两件不算套装');
+
+  const so = G.newSave();
+  const m0 = G.masteryInfo(so, 'anvil');
+  ok(m0.lvl === 1 && m0.kills === 0 && m0.dmgMul === 1, '熟练度从 Lv.1 开始', JSON.stringify(m0));
+  const up = G.masteryGain(so, 'anvil', DATA.mastery.killsPerLevel[0]);
+  ok(up.levels === 1 && up.lvl === 2, '击杀够数升一级', JSON.stringify(up));
+  ok(G.masteryMap(so).anvil === 2, 'masteryMap 反映等级');
+  const m1 = G.masteryInfo(so, 'anvil');
+  ok(m1.dmgMul > 1 && m1.perkMul > 1, '熟练度提升伤害与特性', m1.dmgMul + '/' + m1.perkMul);
+  ok(m1.need > DATA.mastery.killsPerLevel[0], '升级需求递增');
+  // 连刷到满级
+  const so2 = G.newSave();
+  for (var mi = 0; mi < 10; mi++) G.masteryGain(so2, 'sparrow', 200);
+  ok(G.masteryInfo(so2, 'sparrow').lvl === DATA.mastery.maxLevel, '最多升到满级');
+  ok(G.masteryInfo(so2, 'sparrow').maxed === true, '满级标记');
+  ok(G.masteryInfo(G.newSave(), 'anvil').lvl === 1 && G.masteryKills(G.newSave(), 'anvil') === 0,
+    '新档没有击杀记录，等级从 1 起');
 }
 
 console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');
