@@ -25,12 +25,14 @@ var GameLogic = (function () {
       worn: { body: null, boots: null },   // 身上穿的两件（护甲 / 鞋）
       seenSemis: {},           // 见过的半成品（蓝图解锁用）
       uidSeq: 1,
-      stats: { raids: 0, clears: 0, kills: 0, crafts: 0, salvaged: 0, elites: 0 },
+      stats: { raids: 0, clears: 0, kills: 0, crafts: 0, salvaged: 0, elites: 0, semis: 0, armors: 0, assembled: 0 },
       talent: { lvl: 1, xp: 0 },
       coal: 0,                 // 燃料：煤块
       cleared: {},             // 每个副本通关次数（熔炉升级 / 副本解锁要用）
       furnace: { lvl: 1, temp: DATA.furnace.ambient, t: 0 },  // t = 上次记温的时间戳
       codes: {},               // 兑换码使用记录 { code: 次数 }
+      seen: {},                // 图鉴：见过的枪 / 甲 / 配件 / 敌人 / 材料 { gun:{id:1}, ... }
+      newbieFurnace: false,    // 第一次烧废是否已经用掉新手保护
       bossClears: 0,
       seenHelp: false
     };
@@ -78,7 +80,76 @@ var GameLogic = (function () {
     if (typeof save.furnace.temp !== 'number') save.furnace.temp = DATA.furnace.ambient;
     if (typeof save.furnace.t !== 'number') save.furnace.t = 0;
     if (!save.codes || typeof save.codes !== 'object') save.codes = {};
+    if (typeof save.stats.semis !== 'number') save.stats.semis = 0;
+    if (typeof save.stats.armors !== 'number') save.stats.armors = 0;
+    if (typeof save.stats.assembled !== 'number') save.stats.assembled = 0;
+    if (!save.seen || typeof save.seen !== 'object') save.seen = {};
+    ['gun', 'armor', 'att', 'enemy', 'mat', 'semi'].forEach(function (k) {
+      if (!save.seen[k] || typeof save.seen[k] !== 'object') save.seen[k] = {};
+    });
+    // 已经拥有的东西也算「见过」
+    (save.guns || []).forEach(function (g) { save.seen.gun[g.id] = 1; });
+    (save.armors || []).forEach(function (a) { save.seen.armor[a.id] = 1; });
+    DATA.materials.forEach(function (m) { if (count(save.materials, m.id) > 0) save.seen.mat[m.id] = 1; });
+    DATA.semis.forEach(function (s) { if (count(save.semis, s.id) > 0) save.seen.semi[s.id] = 1; });
+    DATA.attachments.forEach(function (a) { if (count(save.attachments, a.id) > 0) save.seen.att[a.id] = 1; });
+    if (typeof save.newbieFurnace !== 'boolean') save.newbieFurnace = false;
     return save;
+  }
+
+  /* 图鉴：记一笔「见过」（注意：blueprint 那套用的是 markSeen，这里叫 noteSeen 免得撞名） */
+  function noteSeen(save, kind, id) {
+    if (!save || !id) return;
+    if (!save.seen || typeof save.seen !== 'object') save.seen = {};
+    if (!save.seen[kind] || typeof save.seen[kind] !== 'object') save.seen[kind] = {};
+    save.seen[kind][id] = 1;
+  }
+
+  /* 图鉴汇总：{ groups:[{key,name,items:[{id,label,sub,found,tier}],found,total}], found, total } */
+  function codex(save) {
+    var groups = (DATA.codexGroups || []).map(function (g) {
+      var items = g.list().map(function (x) {
+        return {
+          id: x.id, label: g.label(x), sub: g.sub(x), tier: x.tier || 0,
+          found: !!(save.seen && save.seen[g.key] && save.seen[g.key][x.id])
+        };
+      });
+      return {
+        key: g.key, name: g.name, items: items,
+        found: items.filter(function (i) { return i.found; }).length, total: items.length
+      };
+    });
+    var found = 0, total = 0;
+    groups.forEach(function (g) { found += g.found; total += g.total; });
+    return { groups: groups, found: found, total: total };
+  }
+
+  /* 新手引导：6 步，done 全部由存档现状推导（不额外存进度） */
+  function guideSteps(save) {
+    var semiTotal = DATA.semis.reduce(function (n, s) { return n + count(save.semis, s.id); }, 0);
+    var armorTotal = (save.armors || []).length;
+    var checks = {
+      clear: function () { return (save.cleared && Object.keys(save.cleared).length > 0) || save.stats.clears > 0; },
+      semi: function () { return semiTotal > 0 || (save.stats.semis || 0) > 0; },
+      craft: function () { return (save.stats.assembled || 0) > 0 || save.guns.length > 1 || armorTotal > 0; },
+      salvage: function () { return (save.stats.salvaged || 0) > 0; },
+      wear: function () { return !!(save.worn && (save.worn.body || save.worn.boots)); },
+      next: function () { return !!(save.cleared && save.cleared.d1b); }
+    };
+    return (DATA.guideSteps || []).map(function (s) {
+      return {
+        id: s.id, title: s.title, label: s.label, hint: s.hint,
+        route: s.route, tab: s.tab,
+        done: !!(checks[s.id] && checks[s.id]())
+      };
+    });
+  }
+
+  /* 当前该做的那一步（全做完了返回 null） */
+  function guideCurrent(save) {
+    var list = guideSteps(save);
+    for (var i = 0; i < list.length; i++) if (!list[i].done) return list[i];
+    return null;
   }
 
   /* ---------- 兑换码 ---------- */
@@ -92,18 +163,25 @@ var GameLogic = (function () {
     }
     var reward = { mats: 0, semis: 0, atts: 0, coal: 0, guns: 0, armors: 0, dungeons: 0 };
     if (def.mats) {
-      DATA.materials.forEach(function (m) { save.materials[m.id] = Math.max(save.materials[m.id] || 0, def.mats); });
+      DATA.materials.forEach(function (m) {
+        save.materials[m.id] = Math.max(save.materials[m.id] || 0, def.mats);
+        noteSeen(save, 'mat', m.id);
+      });
       reward.mats = def.mats;
     }
     if (def.semis) {
       DATA.semis.forEach(function (s) {
         save.semis[s.id] = Math.max(save.semis[s.id] || 0, def.semis);
         save.seenSemis[s.id] = 1;              // 蓝图随之全部揭开
+        noteSeen(save, 'semi', s.id);
       });
       reward.semis = def.semis;
     }
     if (def.atts) {
-      DATA.attachments.forEach(function (a) { save.attachments[a.id] = Math.max(save.attachments[a.id] || 0, def.atts); });
+      DATA.attachments.forEach(function (a) {
+        save.attachments[a.id] = Math.max(save.attachments[a.id] || 0, def.atts);
+        noteSeen(save, 'att', a.id);
+      });
       reward.atts = def.atts;
     }
     if (def.coal) {
@@ -192,6 +270,7 @@ var GameLogic = (function () {
       optic: null, stab: null, muzzle: null
     };
     save.guns.push(inst);
+    noteSeen(save, 'gun', gunId);
     return inst;
   }
 
@@ -205,6 +284,7 @@ var GameLogic = (function () {
     if (!save.armors) save.armors = [];
     var inst = { uid: 'a' + (save.uidSeq++), id: armorId, q: qualityId || 'std' };
     save.armors.push(inst);
+    noteSeen(save, 'armor', armorId);
     return inst;
   }
 
@@ -276,6 +356,8 @@ var GameLogic = (function () {
     var q = DATA.rollQuality(rng);
     var inst = addArmor(save, armorId, q.id);
     save.stats.crafts++;
+    save.stats.armors = (save.stats.armors || 0) + 1;
+    save.stats.assembled = (save.stats.assembled || 0) + 1;
     return {
       ok: true, uid: inst.uid, quality: q.id,
       qualityName: q.name,
@@ -374,7 +456,11 @@ var GameLogic = (function () {
   }
 
   function gain(save, loot, bag) {
-    for (var k in loot) save[bag][k] = count(save[bag], k) + loot[k];
+    for (var k in loot) {
+      save[bag][k] = count(save[bag], k) + loot[k];
+      if (bag === 'materials') noteSeen(save, 'mat', k);
+      if (bag === 'semis') noteSeen(save, 'semi', k);
+    }
   }
 
   function missing(save, cost, bag) {
@@ -458,8 +544,21 @@ var GameLogic = (function () {
     }
     var dh = t - semi.temp;
     var inBand = Math.abs(dh) <= semi.band;
+    // 新手保护：从没成功烧出过半成品时，第一次烧废不扣材料
+    var firstTry = !save.newbieFurnace && (save.stats.semis || 0) === 0;
     // 无论成败都吃掉原材料（失败就是这一炉废了）
     pay(save, semi.cost, 'materials');
+    if (!inBand && firstTry) {
+      save.newbieFurnace = true;
+      Object.keys(semi.cost).forEach(function (k) {
+        save.materials[k] = count(save.materials, k) + semi.cost[k];
+      });
+      return {
+        ok: false, reason: 'temp', protected: true,
+        temp: t, target: semi.temp, band: semi.band,
+        msg: '温度不对（' + Math.round(t) + '°C，目标 ' + semi.temp + '±' + semi.band + '°C）—— 第一次开炉有保护，材料退回来了，调准温度再来'
+      };
+    }
     if (!inBand) {
       return {
         ok: false, reason: 'temp', msg: '温度不对（' + Math.round(t) + '°C，目标 ' + semi.temp + '±' + semi.band + '°C），这一炉烧废了',
@@ -468,6 +567,8 @@ var GameLogic = (function () {
     }
     save.semis[semiId] = count(save.semis, semiId) + 1;
     save.stats.crafts++;
+    save.stats.semis = (save.stats.semis || 0) + 1;
+    noteSeen(save, 'semi', semiId);
     return { ok: true, msg: '已制造 ' + semi.name, temp: t, target: semi.temp };
   }
 
@@ -487,6 +588,7 @@ var GameLogic = (function () {
     var q = DATA.rollQuality(rng);
     var inst = addGun(save, gunId, q.id);
     save.stats.crafts++;
+    save.stats.assembled = (save.stats.assembled || 0) + 1;
     return {
       ok: true,
       msg: '已组装 ' + gun.name + '（' + q.name + '）',
@@ -515,6 +617,8 @@ var GameLogic = (function () {
     if (att.matCost) pay(save, att.matCost, 'materials');
     save.attachments[attId] = count(save.attachments, attId) + 1;
     save.stats.crafts++;
+    save.stats.assembled = (save.stats.assembled || 0) + 1;
+    noteSeen(save, 'att', attId);
     return { ok: true, msg: '已制造 ' + att.name };
   }
 
@@ -692,8 +796,9 @@ var GameLogic = (function () {
     return randInt(rng, dungeon.coal[0], dungeon.coal[1]);
   }
 
-  function finishRaid(save, dungeonId, success, kills, rng, elites, bossKilled) {
+  function finishRaid(save, dungeonId, success, kills, rng, elites, bossKilled, seenEnemies) {
     var d = DATA.dungeonMap[dungeonId];
+    if (Array.isArray(seenEnemies)) seenEnemies.forEach(function (id) { noteSeen(save, 'enemy', id); });
     var result = { success: success, loot: {}, coal: 0, kills: kills || 0, dayAdvanced: false, xp: 0, level: (save.talent || {}).lvl || 1 };
     if (!d) return result;
     save.stats.kills += result.kills;
@@ -797,7 +902,12 @@ var GameLogic = (function () {
     blueprintOpen: blueprintOpen,
     recipeUnknown: recipeUnknown,
     dungeonUnlocked: dungeonUnlocked,
-    missingReqs: missingReqs
+    missingReqs: missingReqs,
+    /* 图鉴 / 新手引导 */
+    noteSeen: noteSeen,
+    codex: codex,
+    guideSteps: guideSteps,
+    guideCurrent: guideCurrent
   };
 })();
 

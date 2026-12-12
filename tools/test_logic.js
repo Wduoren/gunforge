@@ -249,6 +249,11 @@ section('熔炉 / 燃料');
   const bad = G.craftSemi(fw, 'barrel', 100);
   ok(bad.ok === false && bad.reason === 'temp', '温度太低会失败');
   ok(fw.semis.barrel === 0, '失败不产出半成品');
+  ok(bad.protected === true, '第一次开炉有新手保护');
+  ok(fw.materials.scrap === before, '新手保护：第一次烧废不扣材料', before + '->' + fw.materials.scrap);
+  // 第二次再烧废就没保护了
+  const bad2 = G.craftSemi(fw, 'barrel', 100);
+  ok(bad2.ok === false && !bad2.protected, '第二次烧废不再有保护');
   ok(fw.materials.scrap < before, '失败也会损失原材料', before + '->' + fw.materials.scrap);
   // 熔炉等级不够：T5 半成品要 1450°C，Lv.1 上限 820
   const hi = G.craftSemi(fw, 'coil', 1000);
@@ -397,6 +402,51 @@ function newSaveCheck() {
   const old = { v: 1, stamina: 50, day: 3, materials: {}, semis: {}, attachments: {}, guns: [{ uid: 'g1', id: 'sparrow' }], equipped: 'g1', uidSeq: 2, stats: {} };
   const m = G.migrate(old);
   ok(Array.isArray(m.equipped) && m.equipped[0] === 'g1', '老存档迁移成双槽');
+}
+
+/* ============================================================
+ * 新手引导 / 图鉴
+ * ============================================================ */
+guideCheck();
+function guideCheck() {
+  section('新手引导');
+  const gv = G.newSave();
+  const steps = G.guideSteps(gv);
+  ok(steps.length === 6, '引导一共 6 步');
+  ok(steps[0].done === false && G.guideCurrent(gv).id === 'clear', '开局第一步是「打通一次副本」');
+  gv.cleared.d1 = 1;
+  ok(G.guideSteps(gv)[0].done === true, '通关后第一步打勾');
+  ok(G.guideCurrent(gv).id === 'semi', '接着轮到烧半成品');
+  G.gain(gv, { scrap: 100, lead: 100 }, 'materials');
+  G.craftSemi(gv, 'barrel', 620);
+  ok(G.guideCurrent(gv).id === 'craft', '烧出半成品后轮到组装');
+  G.gain(gv, { rivet: 3, padding: 3, plate: 2 }, 'semis');
+  const ar = G.craftArmor(gv, 'guard1');
+  ok(ar.ok === true, '组装护甲成功');
+  ok(G.guideCurrent(gv).id === 'salvage', '组装后轮到拆解');
+  G.addGun(gv, 'wolf', 'std');   // 至少保留一把枪，所以先补一把再拆
+  G.salvageGun(gv, gv.guns[0].uid);
+  ok(G.guideCurrent(gv).id === 'wear', '拆解后轮到穿护甲');
+  G.wearArmor(gv, gv.armors[0].uid);
+  ok(G.guideCurrent(gv).id === 'next', '穿上后最后一步是打通铁锈水沟');
+  gv.cleared.d1b = 1;
+  ok(G.guideCurrent(gv) === null, '六步走完引导结束');
+
+  section('图鉴');
+  const cv = G.newSave();
+  const cx = G.codex(cv);
+  ok(cx.groups.length === 6, '图鉴分 6 组（枪/甲/配件/敌人/材料/半成品）');
+  ok(cx.groups[0].key === 'gun' && cx.groups[0].total === DATA.guns.length, '枪械组条目数等于枪械总数');
+  ok(cx.total === DATA.guns.length + DATA.armors.length + DATA.attachments.length +
+    Object.keys(DATA.enemies).length + DATA.materials.length + DATA.semis.length, '图鉴总条目数对得上');
+  ok(cx.groups[0].items.some(function (i) { return i.id === 'sparrow' && i.found; }), '开局手枪已经算见过');
+  ok(cx.groups[0].items.some(function (i) { return i.id === 'obsidian' && !i.found; }), '没做过的枪是未发现');
+  ok(cx.found >= 1 && cx.found < cx.total, '收集度是中间态');
+  G.gain(cv, { scrap: 5 }, 'materials');
+  ok(G.codex(cv).groups[4].items.some(function (i) { return i.id === 'scrap' && i.found; }), '拿到材料后材料进图鉴');
+  G.noteSeen(cv, 'enemy', 'brute');
+  ok(G.codex(cv).groups[3].items.some(function (i) { return i.id === 'brute' && i.found; }), '打过精英后敌人进图鉴');
+  ok(!!DATA.matSources.scrap && DATA.matSources.scrap.length > 0, '原材料能查到产出副本');
 }
 
 console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');

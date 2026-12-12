@@ -949,3 +949,47 @@ kbd {
 .log-list li::marker { color: #4a5768; }
 .start-link { color: var(--amber); cursor: pointer; text-decoration: none; border-bottom: 1px dashed rgba(255,176,46,.45); }
 .start-link:hover { border-bottom-style: solid; }
+
+/* ---------------- 新手引导条 ---------------- */
+.guideline {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  border: 1px solid #2b3646; border-left: 3px solid var(--amber);
+  background: linear-gradient(90deg, rgba(255,176,46,.10), rgba(255,176,46,.02) 60%, transparent);
+  border-radius: 10px; padding: 11px 16px; margin-bottom: 18px;
+  font-size: 12.5px; color: #c3cede;
+}
+.guideline .gl-k { font-family: var(--mono); font-size: 11px; color: var(--amber); letter-spacing: .5px; }
+.guideline .gl-k b { font-weight: 700; }
+.guideline .gl-t { font-weight: 650; color: #eef4fb; font-size: 13.5px; }
+.guideline .gl-h { color: #93a0ad; flex: 1; min-width: 220px; line-height: 1.6; }
+.guideline .btn { flex: 0 0 auto; }
+
+/* ---------------- 档案 / 图鉴 ---------------- */
+.cx-body { max-height: min(62vh, 620px); overflow-y: auto; margin: 4px -4px 0; padding: 0 4px; }
+.cx-group { margin-bottom: 18px; }
+.cx-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 0 2px 7px; border-bottom: 1px solid #1c2530; margin-bottom: 9px;
+}
+.cx-head b { font-size: 13px; letter-spacing: .5px; }
+.cx-head span { font-family: var(--mono); font-size: 11.5px; color: #6f7b8a; }
+.cx-head span b { color: var(--amber); font-size: 12.5px; }
+.cx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; }
+.cx-item {
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 9px; border: 1px solid #1d2530; border-radius: 7px;
+  background: #0f141a; font-size: 12px; min-width: 0;
+}
+.cx-item b { font-weight: 600; color: #dbe4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-item em { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: #66717e; margin-left: auto; }
+.cx-item.locked { opacity: .55; }
+.cx-item.locked b { color: #6b7684; letter-spacing: 1px; }
+.cx-item.found { border-color: #26313d; }
+
+.start-guide {
+  margin-top: 10px; font-size: 12.5px; color: #93a0ad;
+  border-left: 2px solid var(--amber); padding-left: 10px;
+}
+.start-guide b { color: var(--amber); font-weight: 650; }
+.start-guide.done { border-left-color: #2f8f6a; color: #7d8a97; }
+.start-guide.done b { color: #6fd3a5; }

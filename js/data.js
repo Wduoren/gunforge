@@ -724,8 +724,76 @@ DATA.codes = [
 DATA.armorMap = {};
 DATA.armors.forEach(function (a) { DATA.armorMap[a.id] = a; });
 
+/* 材料 → 产出的副本（图鉴与「去哪刷」提示用） */
+DATA.matSources = {};
+DATA.materials.forEach(function (m) { DATA.matSources[m.id] = []; });
+DATA.dungeons.forEach(function (d) {
+  (d.mats || []).forEach(function (id) {
+    if (!DATA.matSources[id]) DATA.matSources[id] = [];
+    DATA.matSources[id].push({ code: d.code, name: d.name, id: d.id });
+  });
+});
+
+/* 半成品 → 需要哪些材料（图鉴里显示"用什么烧"） */
+DATA.semiSource = {};
+DATA.semis.forEach(function (s) { DATA.semiSource[s.id] = s.cost; });
+
+/* 新手引导：按顺序判定的 6 步。done 由 logic.guideSteps() 计算，不存进 data */
+DATA.guideSteps = [
+  {
+    id: 'clear', title: '打通一次副本', label: '去打副本',
+    hint: '点「废料堆场」进本，清空全部 3 波怪；死了只掉体力，材料是通关才结算的。',
+    route: 'raid'
+  },
+  {
+    id: 'semi', title: '在熔炉里烧出一件半成品', label: '打开熔炉',
+    hint: '去「制造 → 半成品」，先加 1~2 块煤把温度升到 620±70°C，再点「枪管毛坯」的制造。',
+    route: 'craft', tab: 'semi'
+  },
+  {
+    id: 'craft', title: '组装任意一件装备', label: '去制造台',
+    hint: '半成品够了就能组装：枪械、护甲、配件都算。图纸锁着的话，先烧出配方里的任意一种半成品。',
+    route: 'craft', tab: 'gun'
+  },
+  {
+    id: 'salvage', title: '拆解一件旧装备', label: '去军械库',
+    hint: '军械库里点「拆解」，返还约四成原材料——旧枪旧甲别扔，拆了当材料。',
+    route: 'arsenal'
+  },
+  {
+    id: 'wear', title: '穿上护甲或鞋子', label: '去军械库',
+    hint: '护甲区点「穿上」：护甲减伤害，鞋加移速；两种各一个槽位。',
+    route: 'arsenal'
+  },
+  {
+    id: 'next', title: '通关「铁锈水沟」解锁下一档', label: '去打铁锈水沟',
+    hint: '高阶副本要先把低一档全部通关才解锁。铁锈水沟掉炉渣和废机油，是 T1 的进阶料。',
+    route: 'raid'
+  }
+];
+
+/* 图鉴分组：从现有表里拼，不用另写一份数据 */
+DATA.codexGroups = [
+  { key: 'gun', name: '枪械', list: function () { return DATA.guns; }, label: function (x) { return x.name; }, sub: function (x) { return 'T' + x.tier + ' · ' + x.style; } },
+  { key: 'armor', name: '护甲 / 鞋', list: function () { return DATA.armors; }, label: function (x) { return x.name; }, sub: function (x) { return 'T' + x.tier + ' · ' + DATA.armorSlotName(x.slot); } },
+  { key: 'att', name: '配件', list: function () { return DATA.attachments; }, label: function (x) { return x.name; }, sub: function (x) { return 'T' + x.tier + ' · ' + DATA.slotName(x.slot); } },
+  { key: 'enemy', name: '敌人', list: function () { return Object.keys(DATA.enemies).map(function (k) { return { id: k, name: DATA.enemies[k].name, tier: 0 }; }); }, label: function (x) { return x.name; }, sub: function () { return ''; } },
+  { key: 'mat', name: '原材料', list: function () { return DATA.materials; }, label: function (x) { return x.name; }, sub: function (x) { return 'T' + x.tier; } },
+  { key: 'semi', name: '半成品', list: function () { return DATA.semis; }, label: function (x) { return x.name; }, sub: function (x) { return 'T' + x.tier; } }
+];
+
 /* 更新日志：从新到旧。v 版本号，tag 归类，items 条目 */
 DATA.changelog = [
+  {
+    v: 'v0.16', tag: '引导', title: '新手引导、收集图鉴',
+    items: [
+      '页面顶部多了一条「新手引导」：6 步（通关 / 烧半成品 / 组装 / 拆解 / 穿护甲 / 打通进阶本），每步一句话，点「去做」直接跳过去；首页也会显示下一步',
+      '新增「档案」图鉴：枪械 / 护甲 / 配件 / 敌人 / 原材料 / 半成品 6 组共 95 项，做过的才显示名字，没发现的是问号',
+      '第一次把熔炉烧废不再扣材料（新手保护，只给一次）—— 之前新人第一次制造大概率白丢一批料',
+      '材料和半成品卡片加了悬停提示：这个料哪个副本产、这件半成品用什么料烧',
+      '引导条可以「收起」，走完 6 步后首页会显示收集度'
+    ]
+  },
   {
     v: 'v0.15', tag: '战斗', title: '精英更少、前摇更长、危险区警示',
     items: [

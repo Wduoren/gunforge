@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
  * ui.js 无头冒烟测试
  * 用假 DOM 跑一遍：启动 -> 制造 -> 组装 -> 装备 -> 改装 -> 拆解 -> 进本 -> 结算
  *   node tools/test_ui.js
@@ -251,7 +251,8 @@ click('craftSemi', { 'data-id': 'barrel' });
 ok(save.semis.barrel === before, '温度不对时制造失败', save.semis.barrel);
 heat('barrel')();
 ok(save.semis.barrel === before + 1, '点击制造半成品 +1', save.semis.barrel);
-ok(save.materials.scrap === 200 - 6 - 6, '制造扣除原材料（含失败那炉）', save.materials.scrap);
+// 第一次烧废有新手保护（材料退回），所以这里只扣成功那炉的 6 个废铁
+ok(save.materials.scrap === 200 - 6, '制造扣除原材料（新手保护的那炉没扣）', save.materials.scrap);
 
 ['barrel', 'receiver', 'spring', 'grip', 'sear'].forEach(k => heat(k)());
 const gunCount = save.guns.length;
@@ -344,6 +345,28 @@ const dayBefore = save.day;
 byId('btnEndDay').dispatch('click', {});
 ok(save.day === dayBefore + 1, '点击结束今天推进天数', [dayBefore, save.day]);
 ok(save.stamina === DATA.staminaMax, '新一天体力回满', save.stamina);
+
+/* ---------------- 新手引导 / 档案 ---------------- */
+section('新手引导与档案');
+delete store['gunforge.save.v0.1'];
+global.location.search = '';
+UI.boot();
+nav('raid');
+ok(byId('content').innerHTML.indexOf('guideline') >= 0, '新存档在页面顶部显示引导条');
+ok(byId('content').innerHTML.indexOf('打通一次副本') >= 0, '引导条写着当前该做的事');
+ok(byId('content').innerHTML.indexOf('data-act="guideGo"') >= 0, '引导条有「去做」按钮');
+click('guideGo', { 'data-id': 'semi' });
+ok(byId('content').innerHTML.indexOf('熔炉') >= 0, '点「去做」会跳到对应页面（半成品页）');
+ok(byId('content').innerHTML.indexOf('guideline') >= 0, '跳过去之后引导条还在');
+click('guideHide');
+ok(byId('content').innerHTML.indexOf('guideline') < 0, '点「收起」后引导条消失');
+
+byId('btnCodex').dispatch('click', {});
+ok(byId('modalRoot').innerHTML.indexOf('档案') >= 0, '顶栏「档案」打开图鉴');
+ok(byId('modalRoot').innerHTML.indexOf('cx-group') >= 0, '图鉴里有分组');
+ok(byId('modalRoot').innerHTML.indexOf('？？？') >= 0, '没发现的条目显示成问号');
+ok(byId('modalRoot').innerHTML.indexOf('收集度') >= 0, '图鉴显示整体收集度');
+byId('modalRoot').innerHTML = '';
 
 console.log('');
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');

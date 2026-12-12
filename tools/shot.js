@@ -24,12 +24,17 @@ if (!edge) { console.error('找不到 Edge'); process.exit(2); }
 fs.mkdirSync(path.dirname(out), { recursive: true });
 try { fs.unlinkSync(out); } catch (e) { }
 
+// 沙箱里只允许写工作区，所以浏览器的配置目录也放工作区里（否则 headless 起不来）
+const profile = path.resolve(__dirname, '..', '.edge-shot-profile');
+fs.mkdirSync(profile, { recursive: true });
+
 execFileSync(edge, [
   '--headless=new',
   '--disable-gpu',
   '--no-sandbox',
   '--hide-scrollbars',
   '--force-device-scale-factor=1',
+  '--user-data-dir=' + profile,
   '--virtual-time-budget=' + budget,
   '--window-size=' + w + ',' + h,
   '--screenshot=' + out,

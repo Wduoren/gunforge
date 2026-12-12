@@ -96,7 +96,14 @@ var UI = (function () {
       okCls = (have >= amount) ? 'ok' : 'need';
       label = ' ' + have + '/' + amount;
     }
-    return '<span class="chip ' + okCls + '"><i class="sq" style="background:' + tierColor(tier) + '"></i>' +
+    // 原材料 / 半成品顺手写上「去哪刷 / 用什么烧」，新人不至于卡在'这东西哪来'
+    var tip = '';
+    if (bag === 'materials' && DATA.matSources && DATA.matSources[id] && DATA.matSources[id].length) {
+      tip = '产出：' + DATA.matSources[id].map(function (d) { return d.code + ' ' + d.name; }).join('、');
+    } else if (bag === 'semis' && DATA.semiSource && DATA.semiSource[id]) {
+      tip = '烧制：' + Object.keys(DATA.semiSource[id]).map(function (k) { return (DATA.matMap[k] ? DATA.matMap[k].name : k) + '×' + DATA.semiSource[id][k]; }).join('、');
+    }
+    return '<span class="chip ' + okCls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><i class="sq" style="background:' + tierColor(tier) + '"></i>' +
       esc(name) + label + (bag === 'materials' && m && m.boss ? '<span class="mat-boss-tag">BOSS</span>' : '') + '</span>';
   }
 
@@ -228,6 +235,7 @@ var UI = (function () {
     if (params.get('settings')) setTimeout(showSettings, 80);
     if (params.get('inv')) setTimeout(showInventory, 80);
     if (params.get('log')) setTimeout(showChangelog, 80);
+    if (params.get('codex')) setTimeout(showCodex, 80);
     if (params.get('redeem')) setTimeout(function () {
       showRedeem(params.get('code') || '', !!params.get('go'));
     }, 80);
@@ -257,6 +265,7 @@ var UI = (function () {
     $('btnHelp').addEventListener('click', function () { Sound.ui(); showHelp(false); });
     $('btnLog').addEventListener('click', function () { Sound.ui(); showChangelog(); });
     $('btnInv').addEventListener('click', function () { Sound.ui(); showInventory(); });
+    if ($('btnCodex')) $('btnCodex').addEventListener('click', function () { Sound.ui(); showCodex(); });
     $('btnCode').addEventListener('click', function () { Sound.ui(); showRedeem(); });
     $('btnSettings').addEventListener('click', function () { Sound.ui(); showSettings(); });
 
@@ -344,7 +353,22 @@ var UI = (function () {
       case 'equip': doEquip(uid, slot === '1' ? 1 : 0); break;
       case 'salvage': askSalvage(uid); break;
       case 'slot': openSlot(uid, slot); break;
+      case 'guideGo': doGuideGo(id); break;
+      case 'guideHide': save.guideHidden = true; persist(); render(); break;
     }
+  }
+
+  /* 引导条的「去做」：直接把玩家送到该去的地方 */
+  function doGuideGo(stepId) {
+    var steps = GameLogic.guideSteps(save);
+    var st = null;
+    for (var i = 0; i < steps.length; i++) if (steps[i].id === stepId) st = steps[i];
+    if (!st) return;
+    route = st.route || 'raid';
+    if (st.tab) craftTab = st.tab;
+    hideStart();
+    render();
+    Sound.ui();
   }
 
   /* ============================================================
@@ -411,10 +435,52 @@ var UI = (function () {
    * 页面：突袭
    * ============================================================ */
   function renderPage() {
-    if (route === 'craft') els.content.innerHTML = pageCraft();
-    else if (route === 'arsenal') els.content.innerHTML = pageArsenal();
-    else els.content.innerHTML = pageRaid();
+    var bar = guideBar();
+    if (route === 'craft') els.content.innerHTML = bar + pageCraft();
+    else if (route === 'arsenal') els.content.innerHTML = bar + pageArsenal();
+    else els.content.innerHTML = bar + pageRaid();
     paintArts(els.content);
+  }
+
+  /* ---------- 新手引导条（新玩家第一小时的那根手指） ---------- */
+  function guideBar() {
+    var cur = GameLogic.guideCurrent(save);
+    if (!cur || save.guideHidden) return '';
+    var steps = GameLogic.guideSteps(save);
+    var done = steps.filter(function (s) { return s.done; }).length;
+    return '<div class="guideline">' +
+      '<span class="gl-k">新手引导 <b>' + done + '/' + steps.length + '</b></span>' +
+      '<span class="gl-t">' + esc(cur.title) + '</span>' +
+      '<span class="gl-h">' + esc(cur.hint) + '</span>' +
+      '<button class="btn primary sm" data-act="guideGo" data-id="' + cur.id + '">' + esc(cur.label) + '</button>' +
+      '<button class="btn ghost sm" data-act="guideHide" title="先自己探索">收起</button>' +
+      '</div>';
+  }
+
+  /* ---------- 档案（收集图鉴） ---------- */
+  function showCodex() {
+    var cx = GameLogic.codex(save);
+    var pct = cx.total ? Math.round(cx.found / cx.total * 100) : 0;
+    var body = cx.groups.map(function (g) {
+      var items = g.items.map(function (it) {
+        var color = it.tier ? tierColor(it.tier) : '#7f8b99';
+        return '<span class="cx-item ' + (it.found ? 'found' : 'locked') + '">' +
+          '<i class="sq" style="background:' + (it.found ? color : '#232b35') + '"></i>' +
+          '<b>' + (it.found ? esc(it.label) : '？？？') + '</b>' +
+          '<em>' + (it.found ? esc(it.sub) : '未发现') + '</em></span>';
+      }).join('');
+      return '<div class="cx-group">' +
+        '<div class="cx-head"><b>' + g.name + '</b><span><b>' + g.found + '</b> / ' + g.total + '</span></div>' +
+        '<div class="cx-list">' + items + '</div></div>';
+    }).join('');
+    openModal(
+      '<h3>档案 · 收集图鉴</h3>' +
+      '<p class="m-sub">整体收集度 <b style="color:var(--amber)">' + cx.found + ' / ' + cx.total + '</b>（' + pct + '%）· ' +
+      '做过的枪、穿过的甲、打过的怪、捡过的料都会记进来；没发现的显示成问号。</p>' +
+      '<div class="cx-body">' + body + '</div>' +
+      '<div class="modal-actions"><button class="btn primary" data-close="1">关闭</button></div>',
+      'wide'
+    );
   }
 
   /* ---------- 枪械缩略图：engine 画好的 artwork → canvas（图片 + 数值） ---------- */
@@ -568,6 +634,14 @@ var UI = (function () {
       '<div>' +
       '<div class="start-title">枪匠 <span>GUNFORGE</span></div>' +
       '<div class="start-sub">PVE 收集射击 · 刷本 → 熔炼 → 组装 → 换枪变强</div>' +
+      (function () {
+        var cur = GameLogic.guideCurrent(save);
+        if (!cur || save.guideHidden) {
+          var cx0 = GameLogic.codex(save);
+          return '<div class="start-guide done">六步引导已走完 · 收集度 <b>' + cx0.found + ' / ' + cx0.total + '</b> · 点「档案」随时看</div>';
+        }
+        return '<div class="start-guide">下一步：<b>' + esc(cur.title) + '</b> · ' + esc(cur.label) + '</div>';
+      })() +
       '</div><div class="start-spacer"></div>' +
       '<div class="start-save">' +
       '<div>第 <b>' + save.day + '</b> 天 · ' + GameLogic.weekdayName(save) + ' · 体力 <b>' + Math.round(save.stamina) + '</b></div>' +
@@ -1150,6 +1224,7 @@ var UI = (function () {
     var r = GameLogic.craftSemi(save, id, t);
     if (!r.ok) {
       persist();
+      if (r.protected) { Sound.ui(); toast(r.msg, 'good'); render(); return; }
       if (r.lost) { Sound.hurt(); toast(r.msg, 'bad'); render(); return; }
       toast(r.msg, 'bad');
       return;
