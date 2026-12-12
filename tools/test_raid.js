@@ -226,6 +226,42 @@ console.log('[爆头判定]');
   Raid.close();
 }
 
+console.log('[副本词缀]');
+{
+  const gun = GameLogic.resolveGun({ uid: 't8', id: 'anvil', optic: null, stab: null });
+  // 强制「疾行」：敌人移速 +25%、同屏上限不变
+  Raid.start('d1', gun, () => { }, {
+    talent: { lvl: 1, maxHp: 120, speedMul: 1, regen: 0 },
+    affixObj: DATA.affixMap.swift
+  });
+  let st = Raid._state();
+  ok(st && st.affix && st.affix.id === 'swift', '词缀传进副本', st && st.affix && st.affix.id);
+  const base = DATA.enemies.crawler.speed;
+  const e0 = st.enemies[0];
+  ok(!e0 || e0.speed > base * 1.1, '疾行让敌人更快', e0 && e0.speed);
+  Raid.close();
+
+  // 强制「汹涌」：同屏上限 +2
+  Raid.start('d3', gun, () => { }, {
+    talent: { lvl: 1, maxHp: 120, speedMul: 1, regen: 0 },
+    affixObj: DATA.affixMap.swarm
+  });
+  st = Raid._state();
+  ok(st.maxAlive === DATA.dungeonMap.d3.maxAlive + 2, '汹涌抬高同屏上限', st.maxAlive);
+  Raid.close();
+
+  // 强制「装甲」：敌人防御 +14
+  Raid.start('d3', gun, () => { }, {
+    talent: { lvl: 1, maxHp: 120, speedMul: 1, regen: 0 },
+    affixObj: DATA.affixMap.armored
+  });
+  st = Raid._state();
+  const crawlerBase = DATA.enemies.crawler.def;
+  const e1 = st.enemies[0];
+  ok(!e1 || e1.def >= crawlerBase + 14, '装甲抬高防御', e1 && e1.def);
+  Raid.close();
+}
+
 console.log('[护甲：减伤 / 抗控 / 鞋子]');
 {
   const gun = GameLogic.resolveGun({ uid: 't7', id: 'anvil', optic: 'reddot', stab: 'brake' });

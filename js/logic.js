@@ -776,15 +776,18 @@ var GameLogic = (function () {
     return a + Math.floor(rng() * (b - a + 1));
   }
 
-  function rollLoot(dungeon, rng) {
+  function rollLoot(dungeon, rng, dropMul) {
     rng = rng || Math.random;
+    var mul = dropMul || 1;
     var loot = {};
     (dungeon.mats || []).forEach(function (id) {
       var m = DATA.matMap[id];
       var lo = dungeon.drop[0], hi = dungeon.drop[1];
       if (m.boss) { lo = Math.max(1, lo); }
       if (dungeon.boss && id === 'crystal') { hi += 2; }
-      loot[id] = randInt(rng, lo, hi);
+      var n = randInt(rng, lo, hi);
+      if (mul !== 1) n = Math.max(1, Math.round(n * mul));
+      loot[id] = n;
     });
     return loot;
   }
@@ -796,15 +799,18 @@ var GameLogic = (function () {
     return randInt(rng, dungeon.coal[0], dungeon.coal[1]);
   }
 
-  function finishRaid(save, dungeonId, success, kills, rng, elites, bossKilled, seenEnemies) {
+  function finishRaid(save, dungeonId, success, kills, rng, elites, bossKilled, seenEnemies, affix) {
     var d = DATA.dungeonMap[dungeonId];
     if (Array.isArray(seenEnemies)) seenEnemies.forEach(function (id) { noteSeen(save, 'enemy', id); });
     var result = { success: success, loot: {}, coal: 0, kills: kills || 0, dayAdvanced: false, xp: 0, level: (save.talent || {}).lvl || 1 };
     if (!d) return result;
+    var dropMul = (affix && affix.dropMul) || 1;
+    var xpMul = (affix && affix.xpMul) || 1;
+    result.affix = affix ? affix.id : null;
     save.stats.kills += result.kills;
     save.stats.elites += elites || 0;
     if (success) {
-      result.loot = rollLoot(d, rng);
+      result.loot = rollLoot(d, rng, dropMul);
       gain(save, result.loot, 'materials');
       result.coal = rollCoal(d, rng);
       if (result.coal > 0) save.coal = (save.coal || 0) + result.coal;
@@ -814,7 +820,7 @@ var GameLogic = (function () {
       if (d.boss) save.bossClears++;
     }
     // 通关才给经验；失败也给一点（20%），避免死了毫无收获
-    var xp = raidXp(dungeonId, result.kills, elites || 0, !!bossKilled);
+    var xp = Math.round(raidXp(dungeonId, result.kills, elites || 0, !!bossKilled) * xpMul);
     if (!success) xp = Math.round(xp * 0.2);
     var tg = talentGain(save, xp);
     result.xp = tg.gained;

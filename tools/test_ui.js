@@ -330,10 +330,12 @@ ok(!!raidStart && raidStart.id === 'd1', '点击副本进入 Raid.start');
 ok(save.stamina === staBefore - DATA.dungeonMap.d1.stamina, '进本扣体力', save.stamina);
 ok(Array.isArray(raidStart.guns) && raidStart.guns.length >= 1 && raidStart.guns[0].id, '把装备的枪数组传进副本', raidStart.guns && raidStart.guns.length);
 
-raidCb({ success: true, aborted: false, dungeonId: 'd1', kills: 45, time: 121.5 });
+raidCb({ success: true, aborted: false, dungeonId: 'd1', kills: 45, time: 121.5, affix: 'swift' });
 raidActive = false; // 真实流程里结算面板会把副本收掉
 ok(byId('raidOverlay').innerHTML.indexOf('副本完成') >= 0, '结算面板显示结果');
 ok(byId('raidOverlay').innerHTML.indexOf('获得原材料') >= 0, '结算面板列出掉落');
+ok(byId('raidOverlay').innerHTML.indexOf('词缀') >= 0 && byId('raidOverlay').innerHTML.indexOf('疾行') >= 0,
+  '结算面板标出本局词缀');
 ok(byId('raidOverlay').classList.contains('hidden') === false, '结算面板可见');
 const matAfter = Object.keys(save.materials).filter(k => save.materials[k] > 0);
 ok(matAfter.length === 2, '结算只发本副本两种材料', matAfter);

@@ -1,4 +1,4 @@
-/* 纯逻辑层回归测试：node tools/test_logic.js */
+﻿/* 纯逻辑层回归测试：node tools/test_logic.js */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -470,6 +470,32 @@ section('[枪械个性 / 熔炉难度曲线]');
   var lv1 = DATA.furnaceLevel(1);
   ok(DATA.semis.filter(function (s) { return s.tier === 1; })
     .every(function (s) { return s.temp + s.band <= lv1.maxTemp; }), 'Lv1 熔炉足够烧 T1 全区间');
+}
+
+section('副本词缀');
+{
+  ok(DATA.affixes.length >= 6, '词缀至少 6 条', DATA.affixes.length);
+  ok(DATA.affixes.every(function (a) { return a.id && a.name && a.desc && a.kind; }), '词缀都有 id/名字/说明/类型');
+  ok(DATA.affixes.some(function (a) { return a.dropMul > 1; }) && DATA.affixes.some(function (a) { return a.xpMul > 1; }),
+    '有加掉落也有加经验的词缀');
+  ok(DATA.affixes.some(function (a) { return a.risk; }) && DATA.affixes.some(function (a) { return !a.risk; }),
+    '风险与平稳两类都有');
+  var pick0 = DATA.rollAffix(function () { return 0; });
+  var pick9 = DATA.rollAffix(function () { return 0.999; });
+  ok(!!pick0 && !!pick9 && pick0.id !== pick9.id, 'rand 注入能取到不同词缀', pick0.id + '/' + pick9.id);
+
+  // 掉落倍率真的生效：同一 rng 序列下，带 dropMul 的收益不低于不带
+  const base = G.newSave();
+  const rich = G.newSave();
+  const d1 = DATA.dungeonMap.d1;
+  const plain = G.finishRaid(base, 'd1', true, 40, () => 0.5, 0, false, null, null);
+  const boosted = G.finishRaid(rich, 'd1', true, 40, () => 0.5, 0, false, null, { id: 'swift', name: '疾行', dropMul: 1.3, xpMul: 1 });
+  var sumPlain = 0, sumBoost = 0;
+  for (var kk in plain.loot) sumPlain += plain.loot[kk];
+  for (var kk2 in boosted.loot) sumBoost += boosted.loot[kk2];
+  ok(sumBoost >= sumPlain, '词缀提升掉落量', sumPlain + ' → ' + sumBoost);
+  ok(boosted.affix === 'swift', '结算里带上词缀 id', boosted.affix);
+  ok(d1 && DATA.dungeonMap.d1.maxAlive > 0, '副本仍有 maxAlive 基准');
 }
 
 console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');

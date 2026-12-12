@@ -11,6 +11,7 @@ var UI = (function () {
   var els = {};
   var bound = false;
   var autoTest = false;   // ?auto= 截图/自测模式：跳过周本日期与体力限制
+var forceAffix = null;  // ?affix= 调试：强制指定本局词缀
 
   function $(id) { return document.getElementById(id); }
   function all(sel, root) {
@@ -149,6 +150,8 @@ var UI = (function () {
     }
     // 调试：?grant=1 静默兑一次全解锁礼包（截图 / 试玩用）
     if (params.get('grant')) GameLogic.redeemCode(save, 'GUNFORGE');
+    // 调试：?affix=swift 强制本局词缀（截图 / 自测）
+    if (params.get('affix') && DATA.affixMap[params.get('affix')]) forceAffix = DATA.affixMap[params.get('affix')];
     // 调试：直接落到某个页面 / 制造标签
     var pageParam = params.get('page');
     if (pageParam === 'craft' || pageParam === 'arsenal' || pageParam === 'raid') route = pageParam;
@@ -1119,7 +1122,11 @@ var UI = (function () {
     lastDungeon = id;
     persist();
     renderChrome();
-    Raid.start(id, guns, onRaidEnd, { talent: GameLogic.talentBonus(save), armor: GameLogic.armorBonus(save) });
+    Raid.start(id, guns, onRaidEnd, {
+      talent: GameLogic.talentBonus(save),
+      armor: GameLogic.armorBonus(save),
+      affixObj: forceAffix
+    });
   }
 
   function onRaidEnd(res) {
@@ -1132,7 +1139,7 @@ var UI = (function () {
       return;
     }
     var r = GameLogic.finishRaid(save, res.dungeonId, res.success, res.kills, null,
-      res.elites || 0, !!res.bossKilled);
+      res.elites || 0, !!res.bossKilled, null, res.affix || null);
     lastDungeon = res.dungeonId;
     persist();
     renderChrome();
@@ -1159,6 +1166,10 @@ var UI = (function () {
           esc(DATA.fuel.name) + ' <b>+' + r.coal + '</b></div>');
       }
       var title = (d && d.fuel) ? '获得煤块' : '获得原材料';
+      var af = res.affix ? DATA.affixMap[res.affix] : null;
+      if (af && (af.dropMul > 1 || af.xpMul > 1)) {
+        title += ' · 词缀「' + af.name + '」';
+      }
       lootHtml = '<div class="p-sec"><div class="p-sec-title">' + title + '</div><div class="loot-grid">' +
         (items.join('') || '<span class="page-hint">无</span>') + '</div></div>';
     } else {

@@ -268,6 +268,9 @@ var Raid = (function () {
       speedMul: talent.speedMul || 1,
       regen: talent.regen || 0
     };
+    // 副本词缀：每局随机一条，风险与收益绑定
+    st.affix = (opts && opts.affixObj) || DATA.rollAffix();
+    st.maxAlive = Math.max(3, st.d.maxAlive + (st.affix.kind === 'alive' ? (st.affix.value || 0) : 0));
     st.player.hp = st.talent.maxHp;
     // 护甲：减伤 / 抗控 / 鞋子的移速加成（鞋子加成叠在天赋上）
     st.armor = {
@@ -289,7 +292,9 @@ var Raid = (function () {
     el.timer.textContent = '00:00';
     el.wave.textContent = '第 1 波';
     el.tip.textContent = 'WASD 移动 · 左键射击 · 右键开镜 · R 换弹 · 1/2 换枪 · Esc 暂停';
-    banner('第 1 波 · ' + dungeon.name, false);
+    var afx0 = st.affix || {};
+    el.wave.textContent = '第 1 波 · 词缀 ' + (afx0.name || '—');
+    banner('第 1 波 · ' + dungeon.name + ' · 词缀「' + (afx0.name || '—') + '」', false);
 
     bindEvents();
     Sound.resume();
@@ -667,7 +672,7 @@ var Raid = (function () {
       // 生成敌人
       if (st.spawnLeft > 0) {
         st.spawnTimer -= dt;
-        if (st.spawnTimer <= 0 && st.enemies.length < st.d.maxAlive) {
+        if (st.spawnTimer <= 0 && st.enemies.length < st.maxAlive) {
           spawnWaveEnemy();
           st.spawnLeft--;
           st.spawnTimer = Math.max(0.45, 1.15 - st.d.tier * 0.06) * rand(0.75, 1.25);
@@ -721,6 +726,8 @@ var Raid = (function () {
     var tier0 = (st.d && st.d.tier) || 1;
     var mul = (DATA.elite.chanceMulByTier || [])[tier0] || 1;
     var fromW = (DATA.elite.fromWaveByTier || {})[tier0] || DATA.elite.fromWave;
+    var afx = st.affix || {};
+    if (afx.kind === 'elite') mul *= 1 + (afx.value || 0);
     if (st.waveIndex + 1 >= fromW &&
       Math.random() < DATA.elite.chance * mul &&
       eliteCount() < DATA.elite.maxAlive) {
@@ -877,13 +884,16 @@ var Raid = (function () {
     var hpMul = isBoss ? 1 : (1 + (tier - 1) * 0.55);
     var def = isBoss ? base.def : base.def + (tier - 1) * 4;
     var dmg = isBoss ? base.dmg : base.dmg * (1 + (tier - 1) * 0.1);
+    var af = st.affix || {};
+    var spdMul = af.kind === 'speed' ? 1 + (af.value || 0) : 1;
+    var defAdd = af.kind === 'def' ? (af.value || 0) : 0;
     var esp = {
       type: type,
       x: x, y: y,
       hp: base.hp * hpMul,
       maxHp: base.hp * hpMul,
-      speed: base.speed * (1 + (tier - 1) * 0.03),
-      def: def,
+      speed: base.speed * (1 + (tier - 1) * 0.03) * spdMul,
+      def: def + defAdd,
       dmg: dmg,
       radius: base.radius,
       height: Engine.heightOf[type],
@@ -1491,8 +1501,9 @@ var Raid = (function () {
     var alive = 0;
     for (var i = 0; i < st.enemies.length; i++) if (!st.enemies[i].dead) alive++;
     var waveNo = Math.min(st.waveIndex + 1, st.d.waves.length);
+    var afxTxt = st.affix && st.affix.name ? ' · ' + st.affix.name : '';
     if (st.phase === 'prep' || st.phase === 'break') {
-      el.wave.textContent = '第 ' + waveNo + ' 波 · 准备';
+      el.wave.textContent = '第 ' + waveNo + ' 波 · 准备' + afxTxt;
     } else if (st.phase === 'bossIntro') {
       el.wave.textContent = bossName() + ' · 苏醒';
     } else if (st.phase === 'victory') {
@@ -1598,6 +1609,7 @@ var Raid = (function () {
       headshots: st.headshots || 0,
       elites: st.elites || 0,
       bossKilled: !!st.bossKilled,
+      affix: st.affix || null,
       time: st.time
     };
     finish(summary);

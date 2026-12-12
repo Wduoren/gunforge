@@ -662,6 +662,30 @@ DATA.semis.forEach(function (s) {
  * near 近距离加成 / still 站定后更准 / head 爆头更狠 /
  * pen 穿透不衰减 / first 间隔越久越狠 / heat 越打越准 / mark 命中累加
  */
+/* ---------------- 副本词缀（v0.18） ----------------
+ * 每局进本随机抽一条修饰，风险和收益成对出现：
+ * kind 决定 raid.js 里怎么作用，dropMul / xpMul 在结算时生效。
+ */
+DATA.affixes = [
+  { id: 'swift', name: '疾行', kind: 'speed', value: 0.25, risk: true, desc: '敌人移速 +25%，但掉落 +30%', dropMul: 1.3, xpMul: 1 },
+  { id: 'armored', name: '装甲', kind: 'def', value: 14, risk: true, desc: '敌人防御 +14，但经验 +40%', dropMul: 1, xpMul: 1.4 },
+  { id: 'swarm', name: '汹涌', kind: 'alive', value: 2, risk: true, desc: '同屏敌人上限 +2，但掉落 +35%', dropMul: 1.35, xpMul: 1 },
+  { id: 'marked', name: '赏金', kind: 'elite', value: 0.1, risk: true, desc: '精英出现率 +10%，但经验 +45%', dropMul: 1, xpMul: 1.45 },
+  { id: 'calm', name: '平稳', kind: 'none', value: 0, risk: false, desc: '没有额外危险，掉落 +15%', dropMul: 1.15, xpMul: 1 },
+  { id: 'drill', name: '操练', kind: 'none', value: 0, risk: false, desc: '没有额外危险，经验 +50%', dropMul: 1, xpMul: 1.5 }
+];
+
+DATA.affixMap = {};
+DATA.affixes.forEach(function (a) { DATA.affixMap[a.id] = a; });
+
+/* 抽词缀：rand 可注入（测试用），返回 affix 对象 */
+DATA.rollAffix = function (rand) {
+  var r = typeof rand === 'function' ? rand() : Math.random();
+  var i = Math.floor(r * DATA.affixes.length) % DATA.affixes.length;
+  if (i < 0) i = 0;
+  return DATA.affixes[i];
+};
+
 DATA.gunPerks = {
   sparrow: { id: 'steady', name: '底子扎实', kind: 'steady', value: 0.86, desc: '散布比同档枪小 14%，开镜也最快——原厂货唯一的优点。' },
   jaws: { id: 'cadence', name: '重锤节奏', kind: 'cadence', value: 0.38, window: 0.85, desc: '两发之间不超过 0.85 秒时，后一发伤害 +38%。' },
@@ -804,6 +828,15 @@ DATA.codexGroups = [
 
 /* 更新日志：从新到旧。v 版本号，tag 归类，items 条目 */
 DATA.changelog = [
+  {
+    v: 'v0.18', tag: '内容', title: '副本词缀',
+    items: [
+      '每局进本随机抽一条「词缀」，风险和收益绑定：疾行（敌人 +25% 移速 / 掉落 +30%）、装甲（防御 +14 / 经验 +40%）、汹涌（同屏 +2 只 / 掉落 +35%）、赏金（精英率 +10% / 经验 +45%）、平稳（无风险 / 掉落 +15%）、操练（无风险 / 经验 +50%）',
+      '进本时屏幕中央的波次提示会写出本局词缀，HUD 左上角也常驻显示；结算面板的标题里会标出词缀，方便判断这局是不是刷得值',
+      '词缀在结算时影响掉落与经验（掉落按比例四舍五入、至少 1 个），不改变副本本身的门槛',
+      '调试参数新增 `?affix=swift`（强制本局词缀，截图 / 自测用）'
+    ]
+  },
   {
     v: 'v0.17', tag: '内容', title: '枪械个性、熔炉难度曲线',
     items: [
