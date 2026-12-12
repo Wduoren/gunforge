@@ -449,5 +449,28 @@ function guideCheck() {
   ok(!!DATA.matSources.scrap && DATA.matSources.scrap.length > 0, '原材料能查到产出副本');
 }
 
+section('[枪械个性 / 熔炉难度曲线]');
+{
+  ok(DATA.guns.every(function (g) { return !!g.perk; }), '每把枪都有个性');
+  var perkIds = DATA.guns.map(function (g) { return g.perk.id; });
+  ok(new Set(perkIds).size === perkIds.length, '每把枪的特性互不相同');
+  ok(DATA.guns.every(function (g) { return g.perk.name && g.perk.desc && g.perk.kind; }), '特性都有名字/说明/类型');
+  var kinds = DATA.guns.map(function (g) { return g.perk.kind; });
+  ok(kinds.indexOf('stack') >= 0 && kinds.indexOf('head') >= 0 && kinds.indexOf('near') >= 0, '覆盖叠层/爆头/近距离三类');
+  ok(DATA.gunMap.anvil.perk.kind === 'stack' && DATA.gunMap.longspike.perk.kind === 'head', '铁砧叠层、长钉爆头');
+
+  // 熔炉：档位越高容差越窄
+  var bands = [1, 2, 3, 4, 5].map(function (t) {
+    return DATA.semis.filter(function (s) { return s.tier === t; })[0].band;
+  });
+  ok(bands[0] > bands[1] && bands[1] > bands[2] && bands[2] > bands[3] && bands[3] > bands[4],
+    '温度容差逐档收紧', bands);
+  ok(bands[0] >= 100, 'T1 容差至少 ±100°C（新人第一次就能成）', bands[0]);
+  ok(bands[4] <= 40, 'T5 容差压到 ±40°C 以内', bands[4]);
+  var lv1 = DATA.furnaceLevel(1);
+  ok(DATA.semis.filter(function (s) { return s.tier === 1; })
+    .every(function (s) { return s.temp + s.band <= lv1.maxTemp; }), 'Lv1 熔炉足够烧 T1 全区间');
+}
+
 console.log('\n通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);

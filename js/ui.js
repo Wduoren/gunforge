@@ -851,6 +851,12 @@ var UI = (function () {
     return furnacePanel() + byTier(DATA.semis, row);
   }
 
+  function perkLine(g) {
+    var p = g.perk;
+    if (!p) return '';
+    return '<div class="perkline"><b>' + esc(p.name) + '</b><span>' + esc(p.desc) + '</span></div>';
+  }
+
   function gunStatGrid(g) {
     return '<div class="statgrid">' +
       '<div class="stat"><span>伤害</span><b>' + g.dmg + (g.pellets > 1 ? '×' + g.pellets : '') + '</b></div>' +
@@ -880,6 +886,7 @@ var UI = (function () {
         '<div class="gcc-figure"><div class="gcc-head"><div class="gcc-name">' + esc(g.name) + '</div>' +
         '<span class="badge" style="color:' + tierColor(g.tier) + '">T' + g.tier + '</span></div>' +
         '<div class="gcc-desc">' + esc(g.desc) + '</div>' +
+        perkLine(g) +
         '<div class="gcc-desc" style="color:#8b96a3">组装随机出品质：' +
         '<span style="color:#93a0ad">粗糙 ×0.85</span> / ' +
         '<span style="color:#dfe7ef">标准 ×1.0</span> / ' +
@@ -1082,6 +1089,7 @@ var UI = (function () {
       '<div class="gcard-desc">' + esc(g.desc) + '</div></div>' +
       '<span class="badge" style="color:' + tc + '">T' + g.tier + ' ' + DATA.rarityName(g.tier) + '</span></div>' +
       '<div class="gcard-art">' + gunArtCanvas(inst.id, inst.optic, inst.stab, inst.muzzle) + '</div>' +
+      perkLine(g) +
       '<div class="bars">' +
       bar('伤害', g.dmg * g.pellets / 2.2, Math.round(g.dmg) + (g.pellets > 1 ? '×' + g.pellets : '')) +
       bar('射速', g.rpm / 8, g.rpm, true) +
@@ -1613,6 +1621,8 @@ var UI = (function () {
       '<li><b>子弹散布</b>：移动、疾跑、连续开火都会变大，开镜会收束；枪口件专门压散布，稳定件压后坐。</li>' +
       '<li><b>熔炉</b>：半成品要在熔炉里烧，加煤升温、温度落在目标区间才成功，烧歪了整炉废掉；熔炉升级要先通关指定副本。</li>' +
       '<li><b>改装</b>：三槽位——瞄具、稳定件、枪口件，每档稀有度各有一件，装上后枪模会变化。</li>' +
+      '<li><b>枪械个性</b>：每把枪除了数值，还带一个特性（枪卡上那条琥珀边的说明）——铁砧「压制」打同一目标越打越疼、长钉「开瓢」爆头 2.7 倍、碎骨「贴脸」4.5 格内 +45%、雷铸「深膛」穿透不衰减，换枪就是换打法。</li>' +
+      '<li><b>熔炉难度</b>：半成品档位越高温度区间越窄（T1 ±120°C → T5 ±34°C），前期很好卡温，越往后越要盯着温度条加煤。</li>' +
       '<li><b>敌人</b>：普通杂兵之外，还有成群高速的<b>蚀虫</b>、血量厚实的<b>重装蛮兵</b>，以及会站在远处吐酸的<b>酸囊</b>（远程，记得躲）。</li>' +
       '<li><b>精英</b>：第二波起有概率刷出<b>精英</b>（更大、更硬、带一个技能），头顶有名字和血条；看到它起手（预警圈）就该闪开。</li>' +
       '<li><b>Boss 技能</b>：两个周本 Boss 各有两个技能（远程弹幕或范围控制），屏幕上方有血条与技能冷却条，先躲预警圈再打。</li>' +

@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
  * ui.js 无头冒烟测试
  * 用假 DOM 跑一遍：启动 -> 制造 -> 组装 -> 装备 -> 改装 -> 拆解 -> 进本 -> 结算
  *   node tools/test_ui.js
@@ -172,6 +172,11 @@ section('枪械图片');
   ok((c.match(/data-art="gun"/g) || []).length === DATA.guns.length, '每把枪都有一张图');
   nav('arsenal');
   ok(byId('content').innerHTML.indexOf('gcard-art') >= 0, '军械库枪械卡带图');
+  ok(byId('content').innerHTML.indexOf('perkline') >= 0, '军械库枪卡显示枪械特性');
+  nav('craft');
+  click('craftTab', { 'data-id': 'gun' });
+  const pc = byId('content').innerHTML;
+  ok(pc.indexOf('perkline') >= 0 && pc.indexOf(DATA.gunMap.anvil.perk.name) >= 0, '制造页显示特性名');
   nav('raid');
 }
 

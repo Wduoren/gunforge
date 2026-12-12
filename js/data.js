@@ -642,12 +642,13 @@ DATA.furnaceLevel = function (lvl) {
 };
 
 /* 半成品的目标温度：稀有度越高越烫，容差越小 */
+/* 熔炼难度：档位越高温区越窄（越难卡温），1~2 档给得宽一点，新人第一次就能成功 */
 var SEMI_HEAT = {
-  1: { temp: 620, band: 70 },
-  2: { temp: 780, band: 65 },
-  3: { temp: 950, band: 60 },
-  4: { temp: 1180, band: 55 },
-  5: { temp: 1450, band: 50 }
+  1: { temp: 620, band: 120 },
+  2: { temp: 780, band: 95 },
+  3: { temp: 950, band: 72 },
+  4: { temp: 1180, band: 52 },
+  5: { temp: 1450, band: 34 }
 };
 DATA.semis.forEach(function (s) {
   var h = SEMI_HEAT[s.tier] || SEMI_HEAT[1];
@@ -655,8 +656,27 @@ DATA.semis.forEach(function (s) {
   if (s.band == null) s.band = h.band;
 });
 
-DATA.slots = ['optic', 'stab', 'muzzle'];
-DATA.armorSlots = ['body', 'boots'];
+/* ---------------- 枪械个性（v0.17） ----------------
+ * 每把枪一个特性，让「换枪」不只是换数值。kind 决定 raid.js 里的算法：
+ * steady 散布更低 / cadence 快速连射加成 / stack 打同一目标叠加 /
+ * near 近距离加成 / still 站定后更准 / head 爆头更狠 /
+ * pen 穿透不衰减 / first 间隔越久越狠 / heat 越打越准 / mark 命中累加
+ */
+DATA.gunPerks = {
+  sparrow: { id: 'steady', name: '底子扎实', kind: 'steady', value: 0.86, desc: '散布比同档枪小 14%，开镜也最快——原厂货唯一的优点。' },
+  jaws: { id: 'cadence', name: '重锤节奏', kind: 'cadence', value: 0.38, window: 0.85, desc: '两发之间不超过 0.85 秒时，后一发伤害 +38%。' },
+  wolf: { id: 'spray', name: '泼水', kind: 'heat', value: 0.9, desc: '连射时散布不膨胀，反而收 10%——按住别松手。' },
+  bonebreak: { id: 'pointblank', name: '贴脸', kind: 'near', value: 0.45, range: 4.5, desc: '4.5 格内伤害 +45%，越近越疼。' },
+  anvil: { id: 'suppress', name: '压制', kind: 'stack', value: 0.06, max: 5, desc: '连续打同一目标，每发 +6% 伤害，最多叠 5 层（换目标清零）。' },
+  hornet: { id: 'tripod', name: '架枪', kind: 'still', value: 0.30, still: 0.7, desc: '站定 0.7 秒后伤害 +30%，散布再收 25%。' },
+  thunder: { id: 'deepbore', name: '深膛', kind: 'pen', value: 1, desc: '穿透后伤害不衰减，一颗子弹能串三四个。' },
+  obsidian: { id: 'chargeup', name: '蓄能', kind: 'first', value: 0.75, gap: 1.6, desc: '距上一发超过 1.6 秒时，这一发伤害 +75%——慢就是快。' },
+  longspike: { id: 'skull', name: '开瓢', kind: 'head', value: 2.7, desc: '爆头倍率 2.1 → 2.7，一发一个；打身体就很平庸。' },
+  judge: { id: 'mark', name: '标记', kind: 'mark', value: 0.05, max: 6, desc: '每命中一次叠 5% 伤害（最多 6 层），换目标不清零、脱战 4 秒清空。' }
+};
+DATA.guns.forEach(function (g) { g.perk = DATA.gunPerks[g.id] || null; });
+
+DATA.slots = ['optic', 'stab', 'muzzle'];DATA.armorSlots = ['body', 'boots'];
 DATA.armorSlotName = function (slot) { return slot === 'boots' ? '鞋' : '护甲'; };
 
 /* ---------------- 副本解锁链 ----------------
@@ -784,6 +804,15 @@ DATA.codexGroups = [
 
 /* 更新日志：从新到旧。v 版本号，tag 归类，items 条目 */
 DATA.changelog = [
+  {
+    v: 'v0.17', tag: '内容', title: '枪械个性、熔炉难度曲线',
+    items: [
+      '每把枪加了一个「特性」，换枪不再只是换数值：铁砧「压制」（打同一目标每发 +6%，叠 5 层）、长钉「开瓢」（爆头 2.7 倍）、碎骨「贴脸」（4.5 格内 +45%）、雷铸「深膛」（穿透不衰减）、黑曜「蓄能」（隔 1.6 秒以上开火 +75%）、裁决者「标记」（每命中叠 5%）、灰狼「泼水」（连射越打越准）、蜂巢「架枪」（站定 0.7 秒 +30%）、铁颚「重锤节奏」（0.85 秒内连发 +38%）、灰雀「底子扎实」（散布 -14%）',
+      '穿透改为逐目标衰减 15%，只有「深膛」不吃衰减——雷铸终于值得做',
+      '枪卡（制造页与军械库）都加了琥珀边的特性说明，选枪时能直接看到打法差异',
+      '熔炉温度容差随档位收紧：T1 ±120°C、T2 ±95°C、T3 ±72°C、T4 ±52°C、T5 ±34°C（原来统一 70~50），前期很好卡温，越往后越要盯温度条'
+    ]
+  },
   {
     v: 'v0.16', tag: '引导', title: '新手引导、收集图鉴',
     items: [

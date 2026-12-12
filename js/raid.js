@@ -911,7 +911,8 @@ var Raid = (function () {
       }),
       casting: null,
       castT: 0,
-      castTarget: null
+      castTarget: null,
+      uid: (st.enemySeq = (st.enemySeq || 0) + 1)
     };
     st.enemies.push(esp);
     return esp;
@@ -938,6 +939,8 @@ var Raid = (function () {
     st.moving = moving;
     st.sprinting = moving && !!keys.shift && !st.ads;
     st.pitchAbs = Math.abs(p.pitch);
+    // 架枪类特性：站定（不在移动、不在开镜走路）时间累计
+    st.standT = moving ? 0 : (st.standT || 0) + dt;
 
     if (moving) {
       fx /= len; fy /= len;
@@ -1199,14 +1202,52 @@ var Raid = (function () {
 
   function currentSpread() {
     var g = st.gun;
+    var perk = g.perk || {};
     // 基础散布 × 开镜收束 × 连射膨胀 × 位移惩罚 × 腾空惩罚
     var deg = g.spread * (st.ads ? 0.28 : 1);
-    deg *= 0.72 + st.spreadHeat * 0.28;              // 1.0 → 1.45
+    if (perk.kind === 'heat') {
+      // 泼水：越打越收（不膨胀）
+      deg *= Math.max(0.72, 1 - Math.max(0, st.spreadHeat - 1) * (perk.value || 0.3));
+    } else {
+      deg *= 0.72 + st.spreadHeat * 0.28;              // 1.0 → 1.45
+    }
+    if (perk.kind === 'steady') deg *= perk.value || 0.88;
+    if (perk.kind === 'still' && st.standT >= (perk.still || 0.7)) deg *= 0.75;
     if (st.moving) deg *= st.sprinting ? 2.0 : 1.5;
     if (st.airborne) deg *= 1.7;                     // 空中开枪更飘
     if (st.ads && st.moving) deg *= 0.8;             // 开镜移动的额外惩罚被收束抵消一部分
     if (st.pitchAbs > 0.22) deg *= 1.1;              // 大幅抬枪时略散
     return deg;
+  }
+
+  /* 纯函数：给一个特性 + 命中上下文，算伤害倍率（便于单测） */
+  function perkMultiplier(perk, ctx) {
+    if (!perk) return 1;
+    var since = ctx.since == null ? 99 : ctx.since;
+    switch (perk.kind) {
+      case 'cadence': return since <= (perk.window || 0.85) ? 1 + perk.value : 1;
+      case 'first': return since >= (perk.gap || 1.6) ? 1 + perk.value : 1;
+      case 'near': return ctx.dist <= (perk.range || 4.5) ? 1 + perk.value : 1;
+      case 'stack': return 1 + perk.value * Math.max(0, (ctx.stack || 1) - 1);
+      case 'mark': return 1 + perk.value * Math.max(0, (ctx.mark || 1) - 1);
+      default: return 1;
+    }
+  }
+
+  /* 枪械个性：算出这一发的伤害倍率，并更新叠层状态 */
+  function perkMul(e, h) {
+    var perk = st.gun.perk;
+    if (!perk) return 1;
+    var p = st.perk || (st.perk = {});
+    if (perk.kind === 'stack') {
+      if (p.stackTarget === e.uid) p.stack = Math.min(perk.max || 5, (p.stack || 0) + 1);
+      else { p.stackTarget = e.uid; p.stack = 1; }
+    }
+    if (perk.kind === 'mark') {
+      p.mark = Math.min(perk.max || 6, (p.mark || 0) + 1);
+      p.markT = st.time;
+    }
+    return perkMultiplier(perk, { since: st.shotGap, dist: h.dist, stack: p.stack, mark: p.mark });
   }
 
   function fire() {
@@ -1229,6 +1270,11 @@ var Raid = (function () {
     st.recoilTilt = Math.min(0.09, st.recoilTilt + 0.006 * g.recoil);
     st.shakeT = Math.min(0.5, st.shakeT + 0.16 + g.recoil * 0.008);
     st.spreadHeat = Math.min(2.6, st.spreadHeat + g.recoil * 0.035 + (g.style === 'shotgun' ? 0.35 : 0.08));
+    // 特性用的开火时间戳（cadence / first 判定「距上一发多久」）
+    if (!st.perk) st.perk = {};
+    st.shotGap = st.perk.lastFire == null ? 99 : st.time - st.perk.lastFire;
+    st.perk.lastFire = st.time;
+    if (st.perk.markT != null && st.time - st.perk.markT > 4) st.perk.mark = 0;
 
     var baseAng = st.player.angle;
     var spreadRad = currentSpread() * Math.PI / 180;
@@ -1291,13 +1337,18 @@ var Raid = (function () {
 
     hits.sort(function (a, b) { return a.dist - b.dist; });
     var pierce = g.pierce;
+    var perk = g.perk;
     for (var k = 0; k < hits.length; k++) {
       var h = hits[k];
+      h.index = k;
       var dmg = g.dmg;
       if (g.style === 'shotgun') {
         if (h.dist > 12) dmg *= 0.4;
         else if (h.dist > 7) dmg *= 0.68;
       }
+      // 穿透衰减：穿过一个目标 -15%，「深膛」特性不衰减
+      if (k > 0 && !(perk && perk.kind === 'pen')) dmg *= Math.pow(0.85, k);
+      dmg *= perkMul(h.e, h);
       applyDamage(h.e, dmg, h.dist, h.head);
       if (pierce <= 0) break;
       pierce--;
@@ -1315,7 +1366,8 @@ var Raid = (function () {
   var HEAD_MULT = 2.1;
 
   function applyDamage(e, dmg, hitDist, head) {
-    var real = Math.max(3, dmg * (head ? HEAD_MULT : 1) * (1 - Math.min(90, e.def) / 100));
+    var pm = (st.gun.perk && st.gun.perk.kind === 'head') ? st.gun.perk.value : HEAD_MULT;
+    var real = Math.max(3, dmg * (head ? pm : 1) * (1 - Math.min(90, e.def) / 100));
     e.hp -= real;
     e.flash = 0.85;
     st.dmgTexts.push({
@@ -1571,6 +1623,8 @@ var Raid = (function () {
     isActive: function () { return !!st; },
     _state: function () { return st; },
     _aimHeight: aimHeight,
+    _perkMultiplier: perkMultiplier,
+    _currentSpread: currentSpread,
     _groundAt: groundAt
   };
 })();

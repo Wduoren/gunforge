@@ -347,5 +347,22 @@ console.log('[天赋与精英技能]');
 }
 
 console.log('');
+console.log('[枪械特性]');
+{
+  const pm = Raid._perkMultiplier;
+  ok(pm(DATA.gunMap.jaws.perk, { since: 0.3 }) > 1.3, '重锤节奏：连续两发有加成');
+  ok(pm(DATA.gunMap.jaws.perk, { since: 2.5 }) === 1, '重锤节奏：隔太久没加成');
+  ok(pm(DATA.gunMap.bonebreak.perk, { dist: 3 }) > 1.4, '贴脸：近距离加成');
+  ok(pm(DATA.gunMap.bonebreak.perk, { dist: 9 }) === 1, '贴脸：远距离不加成');
+  ok(pm(DATA.gunMap.anvil.perk, { stack: 4 }) > 1.15, '压制：按叠层加成');
+  ok(pm(DATA.gunMap.anvil.perk, { stack: 1 }) === 1, '压制：第一发不加成');
+  ok(pm(DATA.gunMap.obsidian.perk, { since: 3 }) > 1.7, '蓄能：间隔足够长时爆发');
+  ok(pm(DATA.gunMap.judge.perk, { mark: 5 }) > 1.15, '标记：按累计命中加成');
+  ok(pm(null, {}) === 1, '没有特性时倍率为 1');
+  ok(DATA.gunMap.thunder.perk.kind === 'pen' && DATA.gunMap.longspike.perk.value > 2.5,
+    '深膛/开瓢参数正确');
+  Raid.close();
+}
+
 if (failures) { console.log('失败 ' + failures + ' 项'); process.exit(1); }
 console.log('全部通过');
