@@ -24,7 +24,7 @@ const UPLOAD_URL = 'https://member.bilibili.com/platform/upload/video/frame';
 
 function args() {
   const a = process.argv.slice(2);
-  const o = { dry: a.includes('--dry') };
+  const o = { dry: a.includes('--dry'), nopub: a.includes('--nopub') };
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--file') o.file = a[++i];
     if (a[i] === '--title') o.title = a[++i];
@@ -184,6 +184,44 @@ async function main() {
 
     if (OPT.dry) { log('--dry：停在这里，不填也不发'); cdp.close(); return; }
 
+    /* ---------- 1) 选封面（用系统推荐的第 2 张） ---------- */
+    const cov = await cdp.eval(`(function(){
+      var imgs = Array.prototype.slice.call(document.querySelectorAll('img')).filter(function(i){
+        var b=i.getBoundingClientRect(); return b.width>=120 && b.height>=60 && b.width/b.height>1.4 && b.top>0;
+      });
+      if(!imgs.length) return 'no-cover';
+      var pick = imgs[1] || imgs[0];
+      (pick.closest('div')||pick).click();
+      return 'cover:' + Math.round(pick.width) + 'x' + Math.round(pick.height);
+    })()`);
+    log('封面：' + cov);
+    await sleep(900);
+
+    /* ---------- 2) 创作声明（选「自制」） ---------- */
+    const decl = await cdp.eval(`(function(){
+      var ins = Array.prototype.slice.call(document.querySelectorAll('input'));
+      var d = ins.find(function(i){ return /创作声明/.test(i.placeholder||''); });
+      if(!d) return 'no-declare-input';
+      (d.closest('.bcc-select')||d.parentElement||d).click();
+      d.click();
+      return 'opened';
+    })()`);
+    log('创作声明下拉：' + decl);
+    await sleep(900);
+    const declPick = await cdp.eval(`(function(){
+      var els = Array.prototype.slice.call(document.querySelectorAll('li,div,span,p'));
+      var cand = els.filter(function(e){
+        var t=(e.innerText||'').trim();
+        return t==='自制' && e.offsetParent !== null && e.children.length<=1;
+      });
+      if(!cand.length) return 'no-option';
+      cand[0].click();
+      return 'picked:' + cand[0].innerText.trim();
+    })()`);
+    log('创作声明：' + declPick);
+    await sleep(900);
+    await shot(cdp, 'step-a-declare.png');
+
     // 填表
     const cfg = { title: OPT.title || '', desc: OPT.desc || '', tag: OPT.tag || '' };
     const filled = await cdp.eval(`(function(cfg){
@@ -220,6 +258,13 @@ async function main() {
       if(!hit) return 'no-button';
       hit.click(); return 'clicked:'+(hit.innerText||'').trim();
     })()`);
+    if (OPT.nopub) {
+      log('--nopub：填完不发布');
+      await shot(cdp, 'step-6b-nopub.png');
+      cdp.close();
+      return;
+    }
+
     log('发布按钮：' + pub);
     await sleep(8000);
     await shot(cdp, 'step-7-after-publish.png');

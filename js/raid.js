@@ -6,6 +6,7 @@ var Raid = (function () {
   var el = {};
   var canvas = null;
   var renderer = null;
+  var scene3d = null;
   var st = null;
   var raf = 0;
   var lastT = 0;
@@ -238,6 +239,7 @@ var Raid = (function () {
 
     el.raid = $('raid');
     el.canvas = $('raidCanvas');
+    el.canvasGl = $('raidGl');
     el.overlay = $('raidOverlay');
     el.hpFill = $('hpFill');
     el.hpNum = $('hpNum');
@@ -260,6 +262,16 @@ var Raid = (function () {
     canvas = el.canvas;
     if (!renderer) renderer = new Engine.Raycaster(canvas);
     renderer.W = 0; renderer.H = 0;
+    // 真 3D：世界交给 three.js（engine3d.js），枪械/瞄具/暗角仍由 renderOverlay 画在 2D 层
+    if (!scene3d && el.canvasGl && window.Scene3D && window.THREE && !/[?&]r=2d/.test(location.search)) {
+      try {
+        scene3d = new window.Scene3D(el.canvasGl);
+      } catch (e) {
+        scene3d = null;
+        if (window.console) console.warn('3D 渲染器初始化失败，回退 2D：', e);
+      }
+    }
+    if (scene3d) { scene3d.W = 0; scene3d.H = 0; }
 
     st = buildState(dungeon, guns);
     st.talent = {
@@ -308,6 +320,7 @@ var Raid = (function () {
     // 尝试锁定鼠标
     setTimeout(function () { if (st && !st.ended) requestLock(); }, 60);
 
+    dbgSpawnFew();
     lastT = performance.now();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
@@ -887,6 +900,18 @@ var Raid = (function () {
     if (st.enemies.length) {
       st.enemies[st.enemies.length - 1].height = Engine.heightOf[bossType()] || 2.8;
       st.bossAlive = true;
+    }
+  }
+
+  /* 调试：?enemies=1 时立刻在玩家前方摆几只怪（截图 / 验 3D 精灵用） */
+  function dbgSpawnFew() {
+    if (!/(^|[?&])enemies=1/.test((typeof location !== 'undefined' && location.search) || '')) return;
+    var pl = st.player;
+    var kinds = ['crawler', 'trooper', 'rusher', 'brute', 'spitter'];
+    for (var i = 0; i < kinds.length; i++) {
+      var ang = pl.angle + (i - 2) * 0.22;
+      var d = 4.6 + i * 1.35;
+      addEnemy(kinds[i], pl.x + Math.cos(ang) * d, pl.y + Math.sin(ang) * d);
     }
   }
 
@@ -1624,7 +1649,12 @@ var Raid = (function () {
         flashT: st.flashT
       }
     };
-    renderer.render(scene);
+    if (scene3d) {
+      scene3d.render(scene);
+      renderer.renderOverlay(scene);
+    } else {
+      renderer.render(scene);
+    }
     st.renderer = renderer;
   }
 

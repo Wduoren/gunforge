@@ -625,7 +625,10 @@ b, em, i { font-style: normal; }
    副本视图
    ============================================================ */
 .raid { position: fixed; inset: 0; z-index: 50; background: #05070a; }
-#raidCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+#raidCanvas, #raidGl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#raidGl { z-index: 0; background: #070a0d; }
+#raidCanvas { z-index: 1; cursor: crosshair; pointer-events: none; }
+#raid .hud, #raid .crosshair, #raid .hitmarker, #raid .wavebanner, #raid .hud-tip, #raid .vignette, #raid .scope, #raid .killpop, #raid .bossbar { z-index: 3; }
 
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud-top {

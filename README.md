@@ -1,15 +1,24 @@
-﻿# 枪匠 GUNFORGE · 原型 v0.19
+# 枪匠 GUNFORGE · 原型 v0.20
 
 PC 单机「枪类 PVE 收集」游戏的**可玩原型**，用来验证核心循环手感：
 
 > 反复刷副本 → 拿原材料 → 做半成品 → 组装 / 改装枪械 → 旧枪拆解回收 → 继续刷
 
-纯前端实现（HTML + Canvas 2D），**不需要联网、不依赖任何库、双击就能玩**。
+纯前端实现（HTML + Canvas 2D + three.js 3D 场景），**不需要联网、双击就能玩**。
 
 **在线玩**：https://wduoren.github.io/gunforge/
 **源码仓库**：https://github.com/Wduoren/gunforge
 **更新日志**：游戏内顶栏「日志」按钮，或直接看 [CHANGELOG.md](CHANGELOG.md)
 **B 站动态**：每 3 次小更新发一条，草稿与计数见 [BILIBILI.md](BILIBILI.md)
+
+## v0.20 改了什么（第十四轮：换成真 3D 场景）
+
+1. **战场换 3D**：`js/engine3d.js`（three.js r160，已内置在 `js/vendor/three.min.js`）负责世界——砖墙是有厚度的立方体、地面是带网格的金属板、天空和雾按副本主题上色。
+2. **相机真的在场地里**：位置跟着玩家走、鼠标转 yaw、抬枪改 pitch，敌人是随视角缩放的公告板精灵，脚下有贴地阴影。
+3. **第一人称部分不动**：枪械、机瞄/红点/棱镜、危险区警示圈、暗角仍由 2D 覆盖层（`Raycaster.renderOverlay`）绘制，前几版调好的构图与散布表现完整保留。
+4. **两层画布**：`#raidGl`（WebGL 世界）+ `#raidCanvas`（2D 覆盖层，`alpha:true`）。
+5. **回退**：`window.THREE` 或 WebGL 初始化失败时自动走 2D 渲染；也可以手动 `?r=2d`。
+6. 新增调试参数：`?dbg3d=1`（左下角渲染统计）、`?glonly=1`（只看 3D 层）、`?enemies=1`（进本立刻摆几只怪）。
 
 ## v0.19 改了什么（第十三轮：套装 / 熟练度 / 击杀手感）
 

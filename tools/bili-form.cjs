@@ -90,6 +90,23 @@ async function main() {
       return r.join('\\n');
     })()`);
     console.log(out);
+  } else if (cmd === 'click') {
+    // 用真实鼠标事件点某个选择器（Vue 组件只认真实事件）
+    const sel = arg(3);
+    const rect = await cdp.eval(`(function(){
+      var e = document.querySelector(${JSON.stringify(sel)});
+      if(!e) return null;
+      var r = e.getBoundingClientRect();
+      return { x: r.x + r.width/2, y: r.y + r.height/2, w: r.width, h: r.height };
+    })()`);
+    if (!rect) { console.log('no-element: ' + sel); }
+    else {
+      console.log('click ' + sel + ' @ ' + Math.round(rect.x) + ',' + Math.round(rect.y));
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+      await sleep(60);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+      await sleep(900);
+    }
   } else if (cmd === 'jsf') {
     const file = path.resolve(process.argv[3] || '');
     const expr = fs.readFileSync(file, 'utf8');

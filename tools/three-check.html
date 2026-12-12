@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>three 自检</title>
+<style>
+  body { margin: 0; background: #10141a; color: #e6edf5; font: 14px/1.7 Consolas, monospace; padding: 20px; }
+  #gl { width: 480px; height: 270px; background: #000; display: block; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<pre id="out">加载中…</pre>
+<script src="../js/vendor/three.min.js"></script>
+<script>
+var out = document.getElementById('out');
+var lines = [];
+function log(s) { lines.push(s); out.textContent = lines.join('\n'); }
+try {
+  log('THREE: ' + (window.THREE ? ('ok r' + THREE.REVISION) : 'MISSING'));
+  var cv = document.getElementById('gl');
+  var rd = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  log('renderer: ok ' + rd.getContext().getParameter(rd.getContext().VERSION));
+  var sc = new THREE.Scene();
+  sc.background = new THREE.Color(0x1b2430);
+  var cam = new THREE.PerspectiveCamera(70, 480 / 270, 0.1, 100);
+  cam.position.set(0, 1.2, 4);
+  cam.lookAt(0, 0.6, 0);
+  var lamp = new THREE.HemisphereLight(0xffffff, 0x333333, 1.2);
+  sc.add(lamp);
+  var box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshLambertMaterial({ color: 0xffb02e }));
+  sc.add(box);
+  rd.setSize(480, 270, false);
+  rd.render(sc, cam);
+  log('draw calls: ' + rd.info.render.calls + '  tris: ' + rd.info.render.triangles);
+  log('pixel check: ' + (function () {
+    var gl = rd.getContext();
+    var px = new Uint8Array(4);
+    gl.readPixels(240, 135, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return '[' + px.join(',') + ']';
+  })());
+} catch (e) {
+  log('ERROR: ' + e);
+}
+</script>
+</body>
+</html>

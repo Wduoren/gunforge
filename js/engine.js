@@ -1378,7 +1378,7 @@ var Engine = (function () {
    * ============================================================ */
   function Raycaster(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas.getContext('2d', { alpha: true });
     this.W = 0; this.H = 0;
     this.depth = null;
     this.cam = null;
@@ -1393,7 +1393,7 @@ var Engine = (function () {
     this.canvas.width = W;
     this.canvas.height = H;
     this.depth = new Float32Array(W);
-    this.ctx = this.canvas.getContext('2d', { alpha: false });
+    this.ctx = this.canvas.getContext('2d', { alpha: true });
     this.ctx.imageSmoothingEnabled = false;
   };
 
@@ -1592,6 +1592,15 @@ var Engine = (function () {
     // --- 粒子与飘字
     this.renderParticles(scene);
     this.renderDamageText(scene);
+
+    // --- 覆盖层（枪械 / 瞄具 / 危险区警示 / 暗角）：3D 模式下由 renderOverlay 画在 2D 层上
+    this.renderOverlay(scene);
+  };
+
+  /* 2D 覆盖层：枪械、瞄具、危险区警示、暗角。3D 渲染器只负责世界，这一层单独画在最上面。 */
+  Raycaster.prototype.renderOverlay = function (scene) {
+    this.resize();
+    var ctx = this.ctx, W = this.W, H = this.H;
 
     // --- 枪械
     this.renderWeapon(scene);
